@@ -18,7 +18,7 @@
 </main>
 <script>
 const API='https://draw.ar-lottery01.com/WinGo/WinGo_30S/GetHistoryIssuePage.json?pageNo=1&pageSize=100';
-const $=id=>document.getElementById(id);let rows=[],timer=null,paused=false;const key='wingo_prediction_log_v2';
+const $=id=>document.getElementById(id);let rows=[],timer=null,paused=false;const key='wingo_prediction_log_v3';
 function colorFor(n){if(n===0||n===5)return 'Violet';return [1,3,7,9].includes(n)?'Green':'Red'}
 function sizeFor(n){return n>=5?'Big':'Small'}
 function unwrap(j){let d=j?.data??j;let a=Array.isArray(d)?d:(d?.list||d?.records||d?.data||d?.history||d?.items||[]);return Array.isArray(a)?a:[]}
@@ -26,8 +26,8 @@ function normalize(a){const out=[];for(const x of a){const raw=x.number??x.resul
 function tally(arr,key){const t={};for(const r of arr)t[r[key]]=(t[r[key]]||0)+1;return t}
 function rank(t,labels){const total=labels.reduce((s,k)=>s+(t[k]||0),0);return labels.map(k=>({label:k,count:t[k]||0,score:total?(t[k]||0)/total:0})).sort((a,b)=>b.score-a.score)}
 function streak(arr,key){if(!arr.length)return 0;let v=arr[0][key],n=0;for(const r of arr){if(r[key]!==v)break;n++}return n}
-function modelA(data,key,labels){const recent=data.slice(0,20),long=data.slice(0,50);let t1=tally(recent,key),t2=tally(long,key);let ranked=labels.map(k=>({label:k,score:((t1[k]||0)+0.5)/ (recent.length+labels.length*0.5)*.65+((t2[k]||0)+0.5)/(long.length+labels.length*.5)*.35})).sort((a,b)=>b.score-a.score);return {pick:ranked[0],ranked,why:'Last 20: '+JSON.stringify(t1)+'; last 50: '+JSON.stringify(t2)+'. Recent streak: '+streak(data,key)+' '+(data[0]?.[key]||'')+'.'}}
-function modelB(data,key,labels){const recent=data.slice(0,12),mid=data.slice(12,40);let t=tally(recent,key),u=tally(mid,key);let trans={};for(let i=0;i<Math.min(data.length-1,40);i++){if(data[i+1][key]===data[0][key])trans[data[i][key]]=(trans[data[i][key]]||0)+1}let ranked=labels.map(k=>({label:k,score:.55*((t[k]||0)+1)/(recent.length+labels.length)+.3*((u[k]||0)+1)/(mid.length+labels.length)+.15*((trans[k]||0)+1)/(Object.values(trans).reduce((a,b)=>a+b,0)+labels.length)})).sort((a,b)=>b.score-a.score);return {pick:ranked[0],ranked,why:'Last 12: '+JSON.stringify(t)+'; previous window: '+JSON.stringify(u)+'. This is a descriptive ranking, not a predictive probability.'}}
+function modelA(data,key,labels){const recent=data.slice(0,30),long=data.slice(0,100);let t1=tally(recent,key),t2=tally(long,key);let ranked=labels.map(k=>({label:k,score:((t1[k]||0)+0.5)/ (recent.length+labels.length*0.5)*.65+((t2[k]||0)+0.5)/(long.length+labels.length*.5)*.35})).sort((a,b)=>b.score-a.score);return {pick:ranked[0],ranked,why:'Last 30: '+JSON.stringify(t1)+'; last 100: '+JSON.stringify(t2)+'. Recent streak: '+streak(data,key)+' '+(data[0]?.[key]||'')+'.'}}
+function modelB(data,key,labels){const recent=data.slice(0,30),mid=data.slice(30,70),long=data.slice(0,100);let t=tally(recent,key),u=tally(mid,key),v=tally(long,key);let trans={};for(let i=0;i<Math.min(data.length-1,99);i++){if(data[i+1][key]===data[0][key])trans[data[i][key]]=(trans[data[i][key]]||0)+1}let ranked=labels.map(k=>({label:k,score:.45*((t[k]||0)+1)/(recent.length+labels.length)+.25*((u[k]||0)+1)/(mid.length+labels.length)+.20*((v[k]||0)+1)/(long.length+labels.length)+.10*((trans[k]||0)+1)/(Object.values(trans).reduce((a,b)=>a+b,0)+labels.length)})).sort((a,b)=>b.score-a.score);return {pick:ranked[0],ranked,why:'Last 30: '+JSON.stringify(t)+'; rounds 31–70: '+JSON.stringify(u)+'; last 100: '+JSON.stringify(v)+'. Transition counts are descriptive, not predictive probabilities.'}}
 function pct(x){return Math.round(x*100)+'%'}
 function paintPanel(kind,actual,pred,score,why){$(actual).textContent=rows[0]?rows[0][kind]:'—';$(pred).textContent=pred==='predNumber'?'—':'—'}
 function savePrediction(p){let log=JSON.parse(localStorage.getItem(key)||'[]');if(!log.some(x=>x.period===p.period))log.unshift(p);localStorage.setItem(key,JSON.stringify(log.slice(0,500)))}
@@ -36,7 +36,7 @@ function accuracy(){let log=JSON.parse(localStorage.getItem(key)||'[]').filter(x
 function render(){if(!rows.length)return;let latest=rows[0];$('count').textContent=rows.length;$('period').textContent=latest.period;$('received').textContent=new Date().toLocaleTimeString();$('accuracy').textContent=accuracy();$('actualColor').textContent=latest.color;$('actualColor').className='actual '+latest.color.toLowerCase();$('actualNumber').textContent=latest.number;$('actualSize').textContent=latest.size;
 const ac=modelA(rows,'color',['Red','Green','Violet']),an=modelA(rows,'number',['0','1','2','3','4','5','6','7','8','9']),as=modelA(rows,'size',['Small','Big']);
 const bc=modelB(rows,'color',['Red','Green','Violet']),bn=modelB(rows,'number',['0','1','2','3','4','5','6','7','8','9']),bs=modelB(rows,'size',['Small','Big']);
-const period=/^\\d+$/.test(latest.period)?(BigInt(latest.period)+1n).toString():('NEXT-'+latest.period);const pred={period,color:ac.pick.label,number:an.pick.label,size:as.pick.label,created:new Date().toISOString()};savePrediction(pred);
+const period=/^\d+$/.test(latest.period)?(BigInt(latest.period)+1n).toString():('NEXT-'+latest.period);const pred={period,color:ac.pick.label,number:an.pick.label,size:as.pick.label,created:new Date().toISOString()};savePrediction(pred);
 $('predColor').textContent=ac.pick.label;$('colorScore').textContent='Model rank '+pct(ac.pick.score);$('colorWhy').textContent=ac.why;
 $('predNumber').textContent=an.pick.label;$('numberScore').textContent='Model rank '+pct(an.pick.score);$('numberWhy').textContent=an.why;
 $('predSize').textContent=as.pick.label;$('sizeScore').textContent='Model rank '+pct(as.pick.score);$('sizeWhy').textContent=as.why;
