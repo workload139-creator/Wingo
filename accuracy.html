@@ -10,7 +10,7 @@
 <section class="card section"><h2>Prediction-by-prediction history</h2><div class="history"><table><thead><tr><th>Target period</th><th>Colour predicted / actual</th><th>Colour</th><th>Number predicted / actual</th><th>Number</th><th>Size predicted / actual</th><th>Size</th></tr></thead><tbody id="history"><tr><td colspan="7" class="muted">No settled predictions yet. Keep the live dashboard open so it can record forecasts and verify them when results arrive.</td></tr></tbody></table></div><div class="actions"><button id="refresh">Refresh report</button><button id="clear">Clear accuracy history</button></div></section>
 <p class="small section">Important: Historical accuracy is a record of past model performance, not a guarantee about future rounds. Prediction scoring starts fresh after the corrected period tracking update.</p>
 </main><script>
-const KEY='wingo_prediction_log_v2',el=id=>document.getElementById(id);
+const KEY='wingo_prediction_log_v3',el=id=>document.getElementById(id);
 function pct(a,b){return b?Math.round(a/b*100):0}
 function render(){let log=[];try{log=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){}log=Array.isArray(log)?log:[];const done=log.filter(p=>p.actual&&p.correct);const cats=[['color','c'],['number','n'],['size','s']];let totalC=0,totalW=0;
 for(const [key,id] of cats){const correct=done.filter(p=>p.correct[key]===true).length,wrong=done.filter(p=>p.correct[key]===false).length,total=correct+wrong;totalC+=correct;totalW+=wrong;el(id+'c').textContent=correct;el(id+'w').textContent=wrong;el(id+'t').textContent=total;el(id+'p').textContent=total?pct(correct,total)+'%':'—';el(id+'b').style.width=pct(correct,total)+'%'}
