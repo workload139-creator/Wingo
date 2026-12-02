@@ -417,27 +417,29 @@ async def judge(payload: dict):
             method = "Models have not produced a valid category result yet."
             support = 0
             confidence = "Insufficient model data"
-        elif len(groups) == 1:
-            chosen, supporters = next(iter(groups.items()))
+        elif sum(1 for names in groups.values() if len(names) >= 2) == 1:
+            chosen, supporters = next((label, names) for label, names in groups.items() if len(names) >= 2)
             selected_models = supporters
             support = len(supporters)
             method = f"{support}/{len(valid_models)} AI models agree; consensus selected."
             confidence = "Historical validation available" if tested else "Provisional · validation not measured"
-        elif len(groups) == 2 and max(len(names) for names in groups.values()) >= 2:
-            # In a 2-2 split, let the historically stronger of the two camps decide.
+        elif sum(1 for names in groups.values() if len(names) >= 2) >= 2:
+            # A 2-2 split: let the historically stronger agreeing group decide.
             camp_scores = []
             for label, names in groups.items():
+                if len(names) < 2:
+                    continue
                 accuracy_values = [metrics[name]["accuracy"] for name in names if metrics[name]["accuracy"] is not None]
                 camp_scores.append((sum(accuracy_values) / len(accuracy_values) if accuracy_values else None, label, names))
             if any(item[0] is not None for item in camp_scores):
-                chosen, supporters = max(camp_scores, key=lambda item: (item[0] if item[0] is not None else -1, item[1]))
+                chosen, supporters = max(camp_scores, key=lambda item: (item[0] if item[0] is not None else -1, item[1]))[1:]
                 selected_models = supporters
-                method = "Split vote resolved by the higher average walk-forward accuracy of the agreeing group."
+                method = "2-2 split resolved by the higher average walk-forward accuracy of the agreeing group."
                 confidence = "Historical accuracy tie-break"
             else:
                 chosen, supporters = max(camp_scores, key=lambda item: (sum(model_score(n) for n in item[2]) / max(1, len(item[2])), item[1]))[1:]
                 selected_models = supporters
-                method = "Split vote resolved by the stronger combined model score; walk-forward accuracy is not measured yet."
+                method = "2-2 split resolved by the stronger combined model score; walk-forward accuracy is not measured yet."
                 confidence = "Provisional · not validated"
             support = len(supporters)
         else:
