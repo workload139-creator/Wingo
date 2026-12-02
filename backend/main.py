@@ -86,16 +86,22 @@ def database_history(fresh_rows):
                     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 )
             """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS wingo_admin_state (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    cleared_through TEXT
+                )
+            """)
+            cur.execute("INSERT INTO wingo_admin_state (id, cleared_through) VALUES (1, NULL) ON CONFLICT (id) DO NOTHING")
+            cur.execute("SELECT cleared_through FROM wingo_admin_state WHERE id = 1")
+            cutoff = cur.fetchone()["cleared_through"]
+            if cutoff:
+                fresh_rows = [r for r in fresh_rows if period_sort_key(r) > period_sort_key({"period": cutoff})]
             for row in fresh_rows:
                 cur.execute("""
                     INSERT INTO wingo_results (period, number, color, size, draw_time)
                     VALUES (%s, %s, %s, %s, %s)
-                    ON CONFLICT (period) DO UPDATE SET
-                        number = EXCLUDED.number,
-                        color = EXCLUDED.color,
-                        size = EXCLUDED.size,
-                        draw_time = EXCLUDED.draw_time,
-                        updated_at = NOW()
+                    ON CONFLICT (period) DO NOTHING
                 """, (
                     row["period"], row["number"], row["color"],
                     row["size"], str(row.get("draw_time") or ""),
