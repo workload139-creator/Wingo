@@ -388,40 +388,86 @@ async def judge(payload: dict):
                 votes.setdefault(prediction, []).append(name)
 
         valid_models = [name for name in model_names if metrics[name]["prediction"] in labels_by_key[key]]
-        best_acc = max((float(metrics[name]["accuracy"]) for name in valid_models if metrics[name]["accuracy"] is not None), default=0.0)
-        validation_ready = tested >= int(settings["judge_min_tests"])
-        # At least two of four models must agree; a lone pick is never FINAL.
+        best_acc = max((float(metrics[name]["accuracy"]) for name in valid_models if metrics[name]["accuracy"] is not None), default=None)
         groups = {label: [name for name in valid_models if metrics[name]["prediction"] == label] for label in labels_by_key[key]}
-        groups = {label: names for label, names in groups.items() if len(names) >= 2}
-        if not groups:
-            chosen = "NO CLEAR SIGNAL"
-            method = "Fewer than two AI models agree; waiting for more evidence."
+        groups = {label: names for label, names in groups.items() if names}
+
+        # Decision policy:
+        # 2+ votes for one label => consensus wins (including 2-2 handled by accuracy).
+        # If all four disagree, use the best walk-forward model; if validation has
+        # not started yet, use its own model score and clearly mark it unvalidated.
+        ranked_by_accuracy = sorted(
+            [name for name in valid_models if metrics[name]["accuracy"] is not None],
+            key=lambda name: (float(metrics[name]["accuracy"]), name == "ai_4"),
+            reverse=True,
+        )
+        def model_score(name):
+            scores = section[name].get("scores") or {}
+            pred = metrics[name]["prediction"]
+            try:
+                return float(scores.get(pred, 0.0))
+            except (TypeError, ValueError):
+                return 0.0
+        ranked_by_score = sorted(valid_models, key=lambda name: (model_score(name), name == "ai_4"), reverse=True)
+
+        selected_model = None
+        selected_models = []
+        if not valid_models:
+            chosen = "INSUFFICIENT DATA"
+            method = "Models have not produced a valid category result yet."
             support = 0
-            confidence = "No agreement"
+            confidence = "Insufficient model data"
         elif len(groups) == 1:
             chosen, supporters = next(iter(groups.items()))
+            selected_models = supporters
             support = len(supporters)
-            method = "AI agreement rule: at least two models select the same outcome."
-            confidence = "Historical validation available" if validation_ready else "Provisional · validation not mature"
-        else:
-            # A 2-2 split is resolved only by measured historical accuracy.
-            tied_models = [name for names in groups.values() for name in names]
-            ranked = sorted((name for name in tied_models if metrics[name]["accuracy"] is not None), key=lambda name: (float(metrics[name]["accuracy"]), name == "ai_4"), reverse=True)
-            if ranked and validation_ready:
-                chosen = metrics[ranked[0]]["prediction"]
-                support = len(groups[chosen])
-                method = "2-2 tie resolved by the strongest walk-forward accuracy among tied models."
-                confidence = "Historical validation tie-break"
+            method = f"{support}/{len(valid_models)} AI models agree; consensus selected."
+            confidence = "Historical validation available" if tested else "Provisional · validation not measured"
+        elif len(groups) == 2 and max(len(names) for names in groups.values()) >= 2:
+            # In a 2-2 split, let the historically stronger of the two camps decide.
+            camp_scores = []
+            for label, names in groups.items():
+                accuracy_values = [metrics[name]["accuracy"] for name in names if metrics[name]["accuracy"] is not None]
+                camp_scores.append((sum(accuracy_values) / len(accuracy_values) if accuracy_values else None, label, names))
+            if any(item[0] is not None for item in camp_scores):
+                chosen, supporters = max(camp_scores, key=lambda item: (item[0] if item[0] is not None else -1, item[1]))
+                selected_models = supporters
+                method = "Split vote resolved by the higher average walk-forward accuracy of the agreeing group."
+                confidence = "Historical accuracy tie-break"
             else:
-                chosen = "NO CLEAR SIGNAL"
-                support = 0
-                method = "2-2 model split without enough validated accuracy to break the tie."
-                confidence = "Tie · more validation required"
+                chosen, supporters = max(camp_scores, key=lambda item: (sum(model_score(n) for n in item[2]) / max(1, len(item[2])), item[1]))[1:]
+                selected_models = supporters
+                method = "Split vote resolved by the stronger combined model score; walk-forward accuracy is not measured yet."
+                confidence = "Provisional · not validated"
+            support = len(supporters)
+        else:
+            # No consensus (e.g. all four different, or a 1-1-1-1 split):
+            # never return NO CLEAR SIGNAL; select the most accurate individual AI.
+            if ranked_by_accuracy:
+                selected_model = ranked_by_accuracy[0]
+                method = "No model consensus; selected the AI with the highest tested walk-forward accuracy."
+                confidence = "Historical accuracy ranking"
+            else:
+                selected_model = ranked_by_score[0]
+                method = "No model consensus and no walk-forward tests yet; selected the strongest model score provisionally."
+                confidence = "Provisional · accuracy not measured"
+            chosen = metrics[selected_model]["prediction"]
+            selected_models = [selected_model]
+            support = 1
+
+        chosen_accuracies = [metrics[name]["accuracy"] for name in selected_models if metrics[name]["accuracy"] is not None]
+        chosen_accuracy = max(chosen_accuracies) if chosen_accuracies else None
+        historical_miss_rate = round((1 - float(chosen_accuracy)) * 100, 1) if chosen_accuracy is not None else None
         final[key] = {
             "prediction": chosen,
             "method": method,
             "supporting_models": support,
+            "selected_model": selected_model,
+            "selected_models": selected_models,
             "valid_models": len(valid_models),
+            "historical_accuracy": round(float(chosen_accuracy), 4) if chosen_accuracy is not None else None,
+            "historical_miss_rate_percent": historical_miss_rate,
+            "risk_note": ("Historical walk-forward miss rate only; not a real-world loss probability." if historical_miss_rate is not None else "No tested accuracy yet; risk cannot be estimated from validation."),
             "confidence": confidence,
             "walk_forward_tests": tested,
             "best_walk_forward_accuracy": round(best_acc, 4) if valid_models else 0,
