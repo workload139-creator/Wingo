@@ -154,7 +154,7 @@ def model_assessment(history, key):
 def model_random_forest(history, key):
     return _fit_predict(
         RandomForestClassifier, history, key, "AI 2: RandomForest temporal-pattern model",
-        n_estimators=160, max_depth=6, min_samples_leaf=3, max_features="sqrt",
+        n_estimators=48, max_depth=6, min_samples_leaf=3, max_features="sqrt",
         random_state=42, n_jobs=1,
     )
 
@@ -162,7 +162,7 @@ def model_random_forest(history, key):
 def model_extra_trees(history, key):
     return _fit_predict(
         ExtraTreesClassifier, history, key, "AI 3: ExtraTrees temporal-pattern model",
-        n_estimators=180, max_depth=7, min_samples_leaf=3, max_features="sqrt",
+        n_estimators=56, max_depth=7, min_samples_leaf=3, max_features="sqrt",
         random_state=43, n_jobs=1,
     )
 
@@ -207,7 +207,7 @@ def _walk_forward(rows, key):
     if len(chronological) < 8:
         return {"tested": 0, "baseline": baseline, "note": "Collecting: walk-forward checks begin once 8 settled records are available."}
     hits = {"ai_1": 0, "ai_2": 0, "ai_3": 0, "ai_4": 0}
-    # Last 20 outcomes are held out; each prediction sees only earlier results.
+    # Last 20 outcomes are held out; each prediction sees only earlier results. Smaller ensembles keep the shared API responsive.
     start_index = max(8, len(chronological) - 20)
     for i in range(start_index, len(chronological)):
         past = list(reversed(chronological[:i]))
