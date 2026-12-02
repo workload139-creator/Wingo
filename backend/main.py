@@ -22,6 +22,10 @@ HISTORY_LIMIT = 500
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 ADMIN_PASSWORD = os.getenv("WINGO_ADMIN_PASSWORD", "").strip()
 
+HISTORY_CACHE_TTL = 12.0
+_HISTORY_CACHE = {"at": 0.0, "value": None}
+_HISTORY_CACHE_LOCK = asyncio.Lock()
+
 app = FastAPI(title="Wingo Python Analysis API", version="1.2.0")
 app.add_middleware(
     CORSMiddleware,
@@ -139,21 +143,32 @@ def database_history(fresh_rows):
 
 
 async def fetch_history():
-    timeout = httpx.Timeout(20.0, connect=10.0)
-    async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
-        async def fetch_page(page):
-            response = await client.get(
-                HISTORY_URL,
-                params={"pageNo": page, "pageSize": PAGE_SIZE},
-                headers={"User-Agent": "Mozilla/5.0 WingoResearchDashboard/1.2"},
-            )
-            response.raise_for_status()
-            return unwrap(response.json())
+    # Reuse the exact same settled snapshot for /api/analysis and /api/judge.
+    # This prevents the 30-second draw from changing between the two requests.
+    now = time.monotonic()
+    cached = _HISTORY_CACHE.get("value")
+    if cached and now - _HISTORY_CACHE.get("at", 0.0) < HISTORY_CACHE_TTL:
+        return cached
+    async with _HISTORY_CACHE_LOCK:
+        now = time.monotonic()
+        cached = _HISTORY_CACHE.get("value")
+        if cached and now - _HISTORY_CACHE.get("at", 0.0) < HISTORY_CACHE_TTL:
+            return cached
+        timeout = httpx.Timeout(10.0, connect=5.0)
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+            async def fetch_page(page):
+                response = await client.get(
+                    HISTORY_URL,
+                    params={"pageNo": page, "pageSize": PAGE_SIZE},
+                    headers={"User-Agent": "Mozilla/5.0 WingoResearchDashboard/1.2"},
+                )
+                response.raise_for_status()
+                return unwrap(response.json())
 
-        pages = await asyncio.gather(
-            *(fetch_page(page) for page in range(1, MAX_PAGES + 1)),
-            return_exceptions=True,
-        )
+            pages = await asyncio.gather(
+                *(fetch_page(page) for page in range(1, MAX_PAGES + 1)),
+                return_exceptions=True,
+            )
     items, errors = [], []
     for page_number, page in enumerate(pages, start=1):
         if isinstance(page, Exception):
@@ -171,7 +186,10 @@ async def fetch_history():
     if not rows:
         detail = "; ".join(errors[:3]) or "no recognized records"
         raise HTTPException(status_code=502, detail=f"History source unavailable: {detail}")
-    return rows, len(items), errors, storage
+    result = (rows, len(items), errors, storage)
+    _HISTORY_CACHE["value"] = result
+    _HISTORY_CACHE["at"] = time.monotonic()
+    return result
 
 
 
