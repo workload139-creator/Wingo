@@ -197,6 +197,83 @@ def admin_login(payload: dict):
 def admin_status(_: bool = Depends(require_admin)):
     return {"authenticated": True, "role": "admin", "permissions": ["view", "edit", "clear"]}
 
+DEFAULT_SETTINGS = {
+    "python_refresh_seconds": 30,
+    "history_refresh_seconds": 10,
+    "judge_min_tests": 20,
+    "require_ai_agreement": True,
+    "require_ml_support": True,
+}
+
+def read_admin_settings():
+    if not DATABASE_URL:
+        return dict(DEFAULT_SETTINGS)
+    with psycopg.connect(DATABASE_URL, connect_timeout=8, row_factory=dict_row) as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS wingo_admin_settings (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    python_refresh_seconds INTEGER NOT NULL DEFAULT 30,
+                    history_refresh_seconds INTEGER NOT NULL DEFAULT 10,
+                    judge_min_tests INTEGER NOT NULL DEFAULT 20,
+                    require_ai_agreement BOOLEAN NOT NULL DEFAULT TRUE,
+                    require_ml_support BOOLEAN NOT NULL DEFAULT TRUE,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            """)
+            cur.execute("INSERT INTO wingo_admin_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING")
+            cur.execute("SELECT python_refresh_seconds, history_refresh_seconds, judge_min_tests, require_ai_agreement, require_ml_support FROM wingo_admin_settings WHERE id=1")
+            row = cur.fetchone()
+    return dict(row) if row else dict(DEFAULT_SETTINGS)
+
+@app.get("/api/settings")
+def public_settings():
+    try:
+        return read_admin_settings()
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Settings database unavailable: {type(exc).__name__}")
+
+@app.patch("/api/admin/settings")
+def update_admin_settings(payload: dict, _: bool = Depends(require_admin)):
+    if not DATABASE_URL:
+        raise HTTPException(status_code=503, detail="Shared database is not configured; settings cannot be saved globally.")
+    current = read_admin_settings()
+    updated = dict(current)
+    bounds = {
+        "python_refresh_seconds": (15, 300),
+        "history_refresh_seconds": (10, 300),
+        "judge_min_tests": (10, 200),
+    }
+    for key, (low, high) in bounds.items():
+        if key in payload:
+            try:
+                value = int(payload[key])
+            except (TypeError, ValueError):
+                raise HTTPException(status_code=400, detail=f"{key} must be an integer.")
+            if not low <= value <= high:
+                raise HTTPException(status_code=400, detail=f"{key} must be between {low} and {high}.")
+            updated[key] = value
+    for key in ("require_ai_agreement", "require_ml_support"):
+        if key in payload:
+            if not isinstance(payload[key], bool):
+                raise HTTPException(status_code=400, detail=f"{key} must be true or false.")
+            updated[key] = payload[key]
+    with psycopg.connect(DATABASE_URL, connect_timeout=8) as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO wingo_admin_settings
+                (id, python_refresh_seconds, history_refresh_seconds, judge_min_tests, require_ai_agreement, require_ml_support, updated_at)
+                VALUES (1, %s, %s, %s, %s, %s, NOW())
+                ON CONFLICT (id) DO UPDATE SET
+                  python_refresh_seconds=EXCLUDED.python_refresh_seconds,
+                  history_refresh_seconds=EXCLUDED.history_refresh_seconds,
+                  judge_min_tests=EXCLUDED.judge_min_tests,
+                  require_ai_agreement=EXCLUDED.require_ai_agreement,
+                  require_ml_support=EXCLUDED.require_ml_support,
+                  updated_at=NOW()
+            """, (updated["python_refresh_seconds"], updated["history_refresh_seconds"], updated["judge_min_tests"], updated["require_ai_agreement"], updated["require_ml_support"]))
+    return {"saved": True, **updated}
+
 @app.patch("/api/admin/history/{period}")
 def admin_edit_result(period: str, payload: dict, _: bool = Depends(require_admin)):
     if not DATABASE_URL:
@@ -276,6 +353,10 @@ async def judge(payload: dict):
     if not rows or period != rows[0]["period"]:
         raise HTTPException(status_code=409, detail="History changed; refresh estimates for the latest settled period.")
     candidates = payload.get("candidates") or {}
+    try:
+        settings = read_admin_settings()
+    except Exception:
+        settings = dict(DEFAULT_SETTINGS)
     result = analyze(rows)
     final = {}
     for key in ("color", "number", "size"):
@@ -285,14 +366,14 @@ async def judge(payload: dict):
         rf, extra = str(model["ai_2"]["prediction"]), str(model["ai_3"]["prediction"])
         test = model["walk_forward"]
         best = max(test.get("ai_1_accuracy", 0), test.get("ai_2_accuracy", 0), test.get("ai_3_accuracy", 0))
-        enough = test.get("tested", 0) >= 20 and best > test.get("baseline", 1)
+        enough = test.get("tested", 0) >= settings["judge_min_tests"] and best > test.get("baseline", 1)
         agreement = bool(assessment) and assessment == agent
         ml_support = assessment in (rf, extra)
-        approved = agreement and ml_support and enough
+        approved = enough and (agreement or not settings["require_ai_agreement"]) and (ml_support or not settings["require_ml_support"])
         reasons = []
-        if not agreement:
+        if settings["require_ai_agreement"] and not agreement:
             reasons.append("Assessment and Agent disagree")
-        if not ml_support:
+        if settings["require_ml_support"] and not ml_support:
             reasons.append("Python ML models do not support the shared pick")
         if not enough:
             reasons.append("insufficient walk-forward evidence above baseline")
@@ -310,5 +391,6 @@ async def judge(payload: dict):
         "records_received_from_pages": raw_records, "pages_requested": MAX_PAGES,
         "page_errors": page_errors, "storage": storage,
         "judge": "AI-3 Python Judge",
+        "settings": settings,
         "disclaimer": "Experimental analysis only; no result is guaranteed.",
     }
