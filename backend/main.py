@@ -26,7 +26,7 @@ app = FastAPI(title="Wingo Python Analysis API", version="1.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -344,7 +344,7 @@ async def analysis():
 
 @app.post("/api/judge")
 async def judge(payload: dict):
-    """AI-3 checks Assessment and Agent against Python ML evidence."""
+    """AI-3 Judge validates Assessment/Agent against ML evidence and AI-4 direct history result."""
     try:
         rows, raw_records, page_errors, storage = await fetch_history()
     except Exception as exc:
@@ -382,7 +382,7 @@ async def judge(payload: dict):
         if not enough:
             reasons.append("insufficient walk-forward evidence above baseline")
         final[key] = {
-            "prediction": assessment if approved else "NO CLEAR SIGNAL",
+            "prediction": direct if approved else "NO CLEAR SIGNAL",
             "assessment": assessment or "—", "agent": agent or "—",
             "random_forest": rf, "extra_trees": extra, "ai_4_direct_result": direct, "direct_support": direct_support,
             "agreement": agreement, "ml_support": ml_support,
