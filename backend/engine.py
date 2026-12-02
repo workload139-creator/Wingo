@@ -232,14 +232,12 @@ def analyze(rows):
         }
         test = _walk_forward(history, key)
         predictions = [models[name]["prediction"] for name in ("ai_1", "ai_2", "ai_3", "ai_4")]
-        valid = [p for p in predictions if p != "INSUFFICIENT DATA"]
-        enough = test.get("tested", 0) >= 20
-        best_accuracy = max(
-            test.get("ai_1_accuracy", 0), test.get("ai_2_accuracy", 0),
-            test.get("ai_3_accuracy", 0), test.get("ai_4_accuracy", 0),
-        )
-        # Preserve conservative output: no forced pick when models conflict.
-        combined = valid[0] if len(valid) == 4 and len(set(valid)) == 1 and enough and best_accuracy > test["baseline"] else "NO CLEAR SIGNAL"
+        valid = [p for p in predictions if p in LABELS[key]]
+        vote_counts = Counter(valid)
+        majority = [(label, count) for label, count in vote_counts.items() if count >= 2]
+        # Two or more independent models agreeing is enough to publish a provisional
+        # estimate. Validation is displayed separately and never fabricated as a gate.
+        combined = max(majority, key=lambda item: item[1])[0] if majority else "NO CLEAR SIGNAL"
         output[key] = {
             **models,
             "direct_result": models["ai_4"]["prediction"],
@@ -254,4 +252,3 @@ def analyze(rows):
         "models": output,
         "disclaimer": "Experimental statistical analysis only. WinGo outcomes may be random or platform-controlled; no prediction is guaranteed.",
     }
-"
