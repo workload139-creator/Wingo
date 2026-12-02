@@ -97,12 +97,45 @@ def model_extra_trees(history, key):
     )
 
 
+
+def model_direct_result(history, key):
+    """AI 4: independently scores next outcome from the full settled-history feed."""
+    labels = LABELS[key]
+    chronological = list(reversed(history[:500]))
+    if not chronological:
+        return {"prediction": "INSUFFICIENT DATA", "scores": {}, "sample_size": 0,
+                "method": "AI 4: direct history transition + frequency"}
+    latest = str(history[0][key])
+    transition_weight = Counter()
+    for i in range(len(chronological) - 1):
+        if str(chronological[i][key]) == latest:
+            nxt = str(chronological[i + 1][key])
+            if nxt in labels:
+                transition_weight[nxt] += (i + 1) / max(1, len(chronological))
+    total_transition = sum(transition_weight.values())
+    freq = _distribution(history[:500], key, labels)
+    scores = {}
+    for label in labels:
+        transition_score = ((transition_weight[label] + 0.25) /
+                            (total_transition + 0.25 * len(labels))) if total_transition else freq[label]
+        scores[label] = 0.60 * transition_score + 0.40 * freq[label]
+    return {
+        "prediction": max(labels, key=lambda label: scores[label]),
+        "scores": scores,
+        "sample_size": min(len(history), 500),
+        "matching_transitions": sum(1 for i in range(len(chronological) - 1)
+                                    if str(chronological[i][key]) == latest),
+        "method": "AI 4: direct 500-history transition + recency frequency",
+        "input_source": "shared settled-history feed",
+    }
+
+
 def _walk_forward(rows, key):
     chronological = list(reversed(rows[:100]))
     baseline = round(1 / len(LABELS[key]), 4)
     if len(chronological) < 31:
         return {"tested": 0, "baseline": baseline}
-    hits = {"ai_1": 0, "ai_2": 0, "ai_3": 0, "all_agree": 0}
+    hits = {"ai_1": 0, "ai_2": 0, "ai_3": 0, "ai_4": 0, "all_agree": 0}
     tested = 0
     start_index = max(30, len(chronological) - 20)
     for i in range(start_index, len(chronological)):
@@ -112,6 +145,7 @@ def _walk_forward(rows, key):
             "ai_1": model_assessment(past, key)["prediction"],
             "ai_2": model_random_forest(past, key)["prediction"],
             "ai_3": model_extra_trees(past, key)["prediction"],
+            "ai_4": model_direct_result(past, key)["prediction"],
         }
         for name, prediction in predictions.items():
             hits[name] += int(prediction == actual)
@@ -120,10 +154,11 @@ def _walk_forward(rows, key):
         tested += 1
     return {
         "tested": tested,
-        "ai_1_hits": hits["ai_1"], "ai_2_hits": hits["ai_2"], "ai_3_hits": hits["ai_3"],
+        "ai_1_hits": hits["ai_1"], "ai_2_hits": hits["ai_2"], "ai_3_hits": hits["ai_3"], "ai_4_hits": hits["ai_4"],
         "ai_1_accuracy": round(hits["ai_1"] / tested, 4),
         "ai_2_accuracy": round(hits["ai_2"] / tested, 4),
         "ai_3_accuracy": round(hits["ai_3"] / tested, 4),
+        "ai_4_accuracy": round(hits["ai_4"] / tested, 4),
         "baseline": baseline,
     }
 
@@ -134,19 +169,22 @@ def analyze(rows):
         a1 = model_assessment(rows, key)
         a2 = model_random_forest(rows, key)
         a3 = model_extra_trees(rows, key)
+        a4 = model_direct_result(rows, key)
         test = _walk_forward(rows, key)
-        predictions = [a1["prediction"], a2["prediction"], a3["prediction"]]
+        predictions = [a1["prediction"], a2["prediction"], a3["prediction"], a4["prediction"]]
         enough = test["tested"] >= 20
         # Conservative gate: all three models must agree and at least one model
         # must beat the naive category baseline in chronological holdout tests.
         best_accuracy = max(test.get("ai_1_accuracy", 0), test.get("ai_2_accuracy", 0),
-                            test.get("ai_3_accuracy", 0))
+                            test.get("ai_3_accuracy", 0), test.get("ai_4_accuracy", 0))
         combined = predictions[0] if len(set(predictions)) == 1 and enough and best_accuracy > test["baseline"] else "NO CLEAR SIGNAL"
         output[key] = {
-            "ai_1": a1, "ai_2": a2, "ai_3": a3,
+            "ai_1": a1, "ai_2": a2, "ai_3": a3, "ai_4": a4,
+            "direct_result": a4["prediction"],
+            "history_feed": {"records_sent": min(len(rows), 500), "source": "shared settled history", "same_feed_for_all_models": True},
             "combined": combined, "agreement": len(set(predictions)) == 1,
             "walk_forward": test,
-            "note": "All three models use the same settled history. Historical accuracy is not a guarantee.",
+            "note": "All four models use the same settled history feed. Historical accuracy is not a guarantee.",
         }
     return {
         "records_used": min(len(rows), 100),
