@@ -105,8 +105,16 @@ def _fit_predict(model_class, history, key, model_name, **kwargs):
             "method": model_name + " (starts after 8 settled results and 3 past-only training samples)",
         }
     model = model_class(**kwargs)
-    model.fit(x_train, y_train)
-    probabilities = model.predict_proba(np.asarray([_features(chronological, key)], dtype=float))[0]
+    try:
+        model.fit(x_train, y_train)
+        probabilities = model.predict_proba(np.asarray([_features(chronological, key)], dtype=float))[0]
+    except (ValueError, TypeError) as exc:
+        return {
+            "prediction": "INSUFFICIENT DATA", "scores": {},
+            "sample_size": len(chronological), "training_samples": len(x_train),
+            "distinct_training_labels": distinct_labels, "training_stage": "training_error",
+            "method": model_name + " training skipped safely: " + str(exc)[:180],
+        }
     scores = {label: 0.0 for label in labels}
     for label, probability in zip(model.classes_, probabilities):
         scores[str(label)] = float(probability)
@@ -147,7 +155,7 @@ def model_random_forest(history, key):
     return _fit_predict(
         RandomForestClassifier, history, key, "AI 2: RandomForest temporal-pattern model",
         n_estimators=160, max_depth=6, min_samples_leaf=3, max_features="sqrt",
-        class_weight="balanced_subsample", random_state=42, n_jobs=1,
+        random_state=42, n_jobs=1,
     )
 
 
@@ -155,7 +163,7 @@ def model_extra_trees(history, key):
     return _fit_predict(
         ExtraTreesClassifier, history, key, "AI 3: ExtraTrees temporal-pattern model",
         n_estimators=180, max_depth=7, min_samples_leaf=3, max_features="sqrt",
-        class_weight="balanced", random_state=43, n_jobs=1,
+        random_state=43, n_jobs=1,
     )
 
 
