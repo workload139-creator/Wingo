@@ -388,73 +388,35 @@ async def judge(payload: dict):
                 votes.setdefault(prediction, []).append(name)
 
         valid_models = [name for name in model_names if metrics[name]["prediction"] in labels_by_key[key]]
-        if not valid_models:
+        best_acc = max((float(metrics[name]["accuracy"]) for name in valid_models if metrics[name]["accuracy"] is not None), default=0.0)
+        validation_ready = tested >= int(settings["judge_min_tests"])
+        # At least two of four models must agree; a lone pick is never FINAL.
+        groups = {label: [name for name in valid_models if metrics[name]["prediction"] == label] for label in labels_by_key[key]}
+        groups = {label: names for label, names in groups.items() if len(names) >= 2}
+        if not groups:
             chosen = "NO CLEAR SIGNAL"
-            method = "No model has enough usable data."
+            method = "Fewer than two AI models agree; waiting for more evidence."
             support = 0
-            confidence = "Unavailable"
+            confidence = "No agreement"
+        elif len(groups) == 1:
+            chosen, supporters = next(iter(groups.items()))
+            support = len(supporters)
+            method = "AI agreement rule: at least two models select the same outcome."
+            confidence = "Historical validation available" if validation_ready else "Provisional · validation not mature"
         else:
-            # Once chronological tests exist, favour models that beat the category baseline.
-            # Until then, use a transparent provisional vote rather than fabricate accuracy.
-            validation_ready = tested >= int(settings["judge_min_tests"])
-            weights = {}
-            for name in valid_models:
-                acc = metrics[name]["accuracy"]
-                if validation_ready and acc is not None:
-                    weights[name] = max(0.01, float(acc) - baseline + 0.02)
-                else:
-                    weights[name] = 1.0
-            totals = {}
-            for name in valid_models:
-                pick = metrics[name]["prediction"]
-                totals[pick] = totals.get(pick, 0.0) + weights[name]
-            top_weight = max(totals.values())
-            tied = [pick for pick, weight in totals.items() if abs(weight - top_weight) < 1e-9]
-            if len(tied) > 1 and validation_ready:
-                # Tie-break with the best validated model's own prediction.
-                ranked = sorted(
-                    (name for name in valid_models if metrics[name]["accuracy"] is not None),
-                    key=lambda name: (float(metrics[name]["accuracy"]), name == "ai_4"),
-                    reverse=True,
-                )
-                best_name = ranked[0] if ranked else None
-                chosen = metrics[best_name]["prediction"] if best_name else "NO CLEAR SIGNAL"
-                method = "Historical accuracy tie-break" if best_name else "Unresolved model tie"
-            elif len(tied) > 1:
-                # Resolve provisional vote ties with the models' independently
-                # normalized score distributions, never with a fabricated accuracy.
-                aggregate = {label: 0.0 for label in labels_by_key[key]}
-                for name in valid_models:
-                    score_map = section[name].get("scores") or {}
-                    total_score = sum(max(0.0, float(score_map.get(label, 0.0))) for label in labels_by_key[key])
-                    if total_score:
-                        for label in labels_by_key[key]:
-                            aggregate[label] += max(0.0, float(score_map.get(label, 0.0))) / total_score
-                best_score = max(aggregate.values()) if aggregate else 0.0
-                score_ties = [label for label, score in aggregate.items() if abs(score - best_score) < 1e-9]
-                chosen = score_ties[0] if len(score_ties) == 1 else "NO CLEAR SIGNAL"
-                method = "Provisional vote tie-break using combined model score rankings" if chosen != "NO CLEAR SIGNAL" else "Exact model-score tie; waiting for more settled history."
+            # A 2-2 split is resolved only by measured historical accuracy.
+            tied_models = [name for names in groups.values() for name in names]
+            ranked = sorted((name for name in tied_models if metrics[name]["accuracy"] is not None), key=lambda name: (float(metrics[name]["accuracy"]), name == "ai_4"), reverse=True)
+            if ranked and validation_ready:
+                chosen = metrics[ranked[0]]["prediction"]
+                support = len(groups[chosen])
+                method = "2-2 tie resolved by the strongest walk-forward accuracy among tied models."
+                confidence = "Historical validation tie-break"
             else:
-                chosen = tied[0]
-                if validation_ready:
-                    method = "Weighted vote by chronological walk-forward accuracy"
-                else:
-                    method = "Provisional majority vote; historical validation sample is still growing"
-            support = sum(1 for name in valid_models if metrics[name]["prediction"] == chosen)
-            confidence = ("Historical validation available" if validation_ready else "Provisional · validation not mature")
-            if validation_ready and chosen != "NO CLEAR SIGNAL":
-                best_acc = max(
-                    (float(metrics[name]["accuracy"]) for name in valid_models if metrics[name]["accuracy"] is not None),
-                    default=0.0,
-                )
-                if best_acc <= baseline:
-                    confidence = "Low · no model has beaten baseline"
-            else:
-                best_acc = max(
-                    (float(metrics[name]["accuracy"]) for name in valid_models if metrics[name]["accuracy"] is not None),
-                    default=0.0,
-                )
-
+                chosen = "NO CLEAR SIGNAL"
+                support = 0
+                method = "2-2 model split without enough validated accuracy to break the tie."
+                confidence = "Tie · more validation required"
         final[key] = {
             "prediction": chosen,
             "method": method,
@@ -480,7 +442,7 @@ async def judge(payload: dict):
         "pages_requested": MAX_PAGES,
         "page_errors": page_errors,
         "storage": storage,
-        "judge": "Four-AI Accuracy Weighted Final Judge",
+        "judge": "Four-AI Agreement Final Judge",
         "settings": settings,
         "disclaimer": "Experimental statistical estimate only. Historical accuracy does not guarantee future outcomes; WinGo may be random.",
     }
