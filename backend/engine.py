@@ -173,7 +173,7 @@ def analyze(rows):
         test = _walk_forward(rows, key)
         predictions = [a1["prediction"], a2["prediction"], a3["prediction"], a4["prediction"]]
         enough = test["tested"] >= 20
-        # Conservative gate: all three models must agree and at least one model
+        # Conservative gate: all four models must agree and at least one model
         # must beat the naive category baseline in chronological holdout tests.
         best_accuracy = max(test.get("ai_1_accuracy", 0), test.get("ai_2_accuracy", 0),
                             test.get("ai_3_accuracy", 0), test.get("ai_4_accuracy", 0))
@@ -188,6 +188,7 @@ def analyze(rows):
         }
     return {
         "records_used": min(len(rows), 100),
+        "history_feed": {"records_sent": min(len(rows), 500), "source": "shared settled history", "same_feed_for_all_models": True},
         "models": output,
         "disclaimer": "Experimental statistical analysis only. WinGo outcomes may be random or platform-controlled; no prediction is guaranteed.",
     }
