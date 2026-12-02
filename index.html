@@ -34,8 +34,7 @@ async function applyAdminAccessAndSettings(){
  if(timer)clearInterval(timer);timer=setInterval(()=>{if(!paused)refresh()},historyRefreshSeconds*1000);
 }
 function pyText(id,value){const el=$(id);if(el)el.textContent=value??'—'}
-function pyRenderPrediction(id,field){const el=$(id);if(!el)return;const parts=[['C','color'],['N','number'],['S','size']];el.classList.add('ai-result');el.innerHTML=parts.map(([label,key])=>{const raw=modelsValue(field,key);const value=String(raw??'—');let cls='c-muted';if(value==='Red')cls='c-red';else if(value==='Green')cls='c-green';else if(value==='Violet')cls='c-violet';else if(key==='number'&&/^\\d$/.test(value))cls='c-number';else if(value==='Big')cls='c-big';else if(value==='Small')cls='c-small';return '<span class="result-chip '+cls+'"><span class="result-label">'+label+'</span>'+escapeAI(value)+'</span>'}).join('')}
-function modelsValue(field,key){return models[key]?.[field]?.prediction??'—'}
+function pyRenderPrediction(id,field,modelData){const el=$(id);if(!el)return;const parts=[['C','color'],['N','number'],['S','size']];el.classList.add('ai-result');el.innerHTML=parts.map(([label,key])=>{const raw=modelData[key]?.[field]?.prediction??'—';const value=String(raw??'—');let cls='c-muted';if(value==='Red')cls='c-red';else if(value==='Green')cls='c-green';else if(value==='Violet')cls='c-violet';else if(key==='number'&&/^\\d$/.test(value))cls='c-number';else if(value==='Big')cls='c-big';else if(value==='Small')cls='c-small';return '<span class="result-chip '+cls+'"><span class="result-label">'+label+'</span>'+escapeAI(value)+'</span>'}).join('')}
 function escapeAI(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function pyPct(hits,total){return total?Math.round(hits/total*100)+'% ('+hits+'/'+total+')':'Not enough tests'}
 async function refreshPythonEngine(){
@@ -51,10 +50,10 @@ async function refreshPythonEngine(){
   const keys=['color','number','size'],labels=['Colour','Number','Big/Small'];
   const val=(x)=>x==='INSUFFICIENT DATA'?'INSUFFICIENT DATA':(x??'—');
   const predictionLine=(key,field)=>keys.map(k=>{const x=models[k]?.[field]?.prediction;return (k==='color'?'C ':k==='number'?'N ':'S ')+val(x)}).join(' · ');
-  pyRenderPrediction('pyAI1','ai_1');
-  pyRenderPrediction('pyAI2','ai_2');
-  pyRenderPrediction('pyAI3','ai_3');
-  pyRenderPrediction('pyAI4','ai_4');
+  pyRenderPrediction('pyAI1','ai_1',models);
+  pyRenderPrediction('pyAI2','ai_2',models);
+  pyRenderPrediction('pyAI3','ai_3',models);
+  pyRenderPrediction('pyAI4','ai_4',models);
   pyText('pyAI1Detail','Weighted frequency · same '+data.records_used+' records');
   pyText('pyAI2Detail','Random Forest · past-only training samples');
   pyText('pyAI3Detail','Extra Trees · past-only training samples');
