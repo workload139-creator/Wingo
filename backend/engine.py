@@ -237,12 +237,12 @@ def analyze(rows):
         majority = [(label, count) for label, count in vote_counts.items() if count >= 2]
         # Two or more independent models agreeing is enough to publish a provisional
         # estimate. Validation is displayed separately and never fabricated as a gate.
-        combined = max(majority, key=lambda item: item[1])[0] if majority else "NO CLEAR SIGNAL"
+        combined = majority[0][0] if len(majority) == 1 else "NO CLEAR SIGNAL"
         output[key] = {
             **models,
             "direct_result": models["ai_4"]["prediction"],
             "history_feed": {"records_sent": len(history), "source": "shared settled-history feed", "same_feed_for_all_models": True},
-            "combined": combined, "agreement": len(valid) == 4 and len(set(valid)) == 1,
+            "combined": combined, "agreement": len(majority) == 1,
             "walk_forward": test,
             "note": "All models use the same up-to-500 settled results; validation is chronological and not a future guarantee.",
         }
