@@ -364,33 +364,37 @@ async def judge(payload: dict):
         assessment, agent = str(pair.get("assessment", "")), str(pair.get("agent", ""))
         model = result["models"][key]
         rf, extra = str(model["ai_2"]["prediction"]), str(model["ai_3"]["prediction"])
+        direct = str(model["ai_4"]["prediction"])
         test = model["walk_forward"]
-        best = max(test.get("ai_1_accuracy", 0), test.get("ai_2_accuracy", 0), test.get("ai_3_accuracy", 0))
+        best = max(test.get("ai_1_accuracy", 0), test.get("ai_2_accuracy", 0), test.get("ai_3_accuracy", 0), test.get("ai_4_accuracy", 0))
         enough = test.get("tested", 0) >= settings["judge_min_tests"] and best > test.get("baseline", 1)
         agreement = bool(assessment) and assessment == agent
         ml_support = assessment in (rf, extra)
-        approved = enough and (agreement or not settings["require_ai_agreement"]) and (ml_support or not settings["require_ml_support"])
+        direct_support = assessment == direct
+        approved = enough and (agreement or not settings["require_ai_agreement"]) and (ml_support or not settings["require_ml_support"]) and direct_support
         reasons = []
         if settings["require_ai_agreement"] and not agreement:
             reasons.append("Assessment and Agent disagree")
         if settings["require_ml_support"] and not ml_support:
             reasons.append("Python ML models do not support the shared pick")
+        if not direct_support:
+            reasons.append("AI-4 Direct Result does not support the shared pick")
         if not enough:
             reasons.append("insufficient walk-forward evidence above baseline")
         final[key] = {
             "prediction": assessment if approved else "NO CLEAR SIGNAL",
             "assessment": assessment or "—", "agent": agent or "—",
-            "random_forest": rf, "extra_trees": extra,
+            "random_forest": rf, "extra_trees": extra, "ai_4_direct_result": direct, "direct_support": direct_support,
             "agreement": agreement, "ml_support": ml_support,
             "walk_forward_tests": test.get("tested", 0),
             "best_walk_forward_accuracy": best, "baseline": test.get("baseline", 0),
-            "reason": "Both AIs agree, Python ML supports it and validation clears baseline." if approved else "Judge blocked: " + "; ".join(reasons),
+            "reason": "Assessment and Agent agree, Python ML and AI-4 direct history support it, and validation clears baseline." if approved else "Judge blocked: " + "; ".join(reasons),
         }
     return {
         "latest_period": period, "final": final, "records_used": len(rows),
         "records_received_from_pages": raw_records, "pages_requested": MAX_PAGES,
         "page_errors": page_errors, "storage": storage,
-        "judge": "AI-3 Python Judge",
+        "judge": "AI-3 Python Judge + AI-4 Direct Result",
         "settings": settings,
         "disclaimer": "Experimental analysis only; no result is guaranteed.",
     }
