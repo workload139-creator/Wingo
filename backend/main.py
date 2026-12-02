@@ -220,24 +220,34 @@ DEFAULT_SETTINGS = {
 }
 
 def read_admin_settings():
-    if not DATABASE_URL:
-        return dict(DEFAULT_SETTINGS)
-    with psycopg.connect(DATABASE_URL, connect_timeout=8, row_factory=dict_row) as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS wingo_admin_settings (
-                    id INTEGER PRIMARY KEY CHECK (id = 1),
-                    python_refresh_seconds INTEGER NOT NULL DEFAULT 30,
-                    history_refresh_seconds INTEGER NOT NULL DEFAULT 10,
-                    judge_min_tests INTEGER NOT NULL DEFAULT 20,
-                    require_ai_agreement BOOLEAN NOT NULL DEFAULT TRUE,
-                    require_ml_support BOOLEAN NOT NULL DEFAULT TRUE,
-                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-                )
-            """)
-            cur.execute("INSERT INTO wingo_admin_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING")
-            cur.execute("SELECT python_refresh_seconds, history_refresh_seconds, judge_min_tests, require_ai_agreement, require_ml_support FROM wingo_admin_settings WHERE id=1")
-            row = cur.fetchone()
+    schema = """
+        CREATE TABLE IF NOT EXISTS wingo_admin_settings (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            python_refresh_seconds INTEGER NOT NULL DEFAULT 30,
+            history_refresh_seconds INTEGER NOT NULL DEFAULT 10,
+            judge_min_tests INTEGER NOT NULL DEFAULT 20,
+            require_ai_agreement BOOLEAN NOT NULL DEFAULT TRUE,
+            require_ml_support BOOLEAN NOT NULL DEFAULT TRUE,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    """
+    query = "SELECT python_refresh_seconds, history_refresh_seconds, judge_min_tests, require_ai_agreement, require_ml_support FROM wingo_admin_settings WHERE id=1"
+    if DATABASE_URL:
+        with psycopg.connect(DATABASE_URL, connect_timeout=8, row_factory=dict_row) as conn:
+            with conn.cursor() as cur:
+                cur.execute(schema)
+                cur.execute("INSERT INTO wingo_admin_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING")
+                cur.execute(query)
+                row = cur.fetchone()
+    else:
+        import sqlite3
+        db_path = os.getenv("WINGO_DB_PATH", os.path.join(os.path.dirname(__file__), "data", "wingo.db"))
+        os.makedirs(os.path.dirname(db_path) or ".", exist_ok=True)
+        with sqlite3.connect(db_path, timeout=15) as conn:
+            conn.row_factory = sqlite3.Row
+            conn.execute(schema.replace("BOOLEAN", "INTEGER").replace("DEFAULT TRUE", "DEFAULT 1").replace("DEFAULT FALSE", "DEFAULT 0").replace("TIMESTAMPTZ", "TEXT").replace("DEFAULT NOW()", "DEFAULT CURRENT_TIMESTAMP"))
+            conn.execute("INSERT OR IGNORE INTO wingo_admin_settings (id) VALUES (1)")
+            row = conn.execute(query).fetchone()
     return dict(row) if row else dict(DEFAULT_SETTINGS)
 
 @app.get("/api/settings")
@@ -249,8 +259,6 @@ def public_settings():
 
 @app.patch("/api/admin/settings")
 def update_admin_settings(payload: dict, _: bool = Depends(require_admin)):
-    if not DATABASE_URL:
-        raise HTTPException(status_code=503, detail="Shared database is not configured; settings cannot be saved globally.")
     current = read_admin_settings()
     updated = dict(current)
     bounds = {
@@ -272,26 +280,42 @@ def update_admin_settings(payload: dict, _: bool = Depends(require_admin)):
             if not isinstance(payload[key], bool):
                 raise HTTPException(status_code=400, detail=f"{key} must be true or false.")
             updated[key] = payload[key]
-    with psycopg.connect(DATABASE_URL, connect_timeout=8) as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
+    if DATABASE_URL:
+        with psycopg.connect(DATABASE_URL, connect_timeout=8) as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    INSERT INTO wingo_admin_settings
+                    (id, python_refresh_seconds, history_refresh_seconds, judge_min_tests, require_ai_agreement, require_ml_support, updated_at)
+                    VALUES (1, %s, %s, %s, %s, %s, NOW())
+                    ON CONFLICT (id) DO UPDATE SET
+                      python_refresh_seconds=EXCLUDED.python_refresh_seconds,
+                      history_refresh_seconds=EXCLUDED.history_refresh_seconds,
+                      judge_min_tests=EXCLUDED.judge_min_tests,
+                      require_ai_agreement=EXCLUDED.require_ai_agreement,
+                      require_ml_support=EXCLUDED.require_ml_support,
+                      updated_at=NOW()
+                """, (updated["python_refresh_seconds"], updated["history_refresh_seconds"], updated["judge_min_tests"], updated["require_ai_agreement"], updated["require_ml_support"]))
+    else:
+        import sqlite3
+        db_path = os.getenv("WINGO_DB_PATH", os.path.join(os.path.dirname(__file__), "data", "wingo.db"))
+        os.makedirs(os.path.dirname(db_path) or ".", exist_ok=True)
+        with sqlite3.connect(db_path, timeout=15) as conn:
+            conn.execute("""
                 INSERT INTO wingo_admin_settings
                 (id, python_refresh_seconds, history_refresh_seconds, judge_min_tests, require_ai_agreement, require_ml_support, updated_at)
-                VALUES (1, %s, %s, %s, %s, %s, NOW())
-                ON CONFLICT (id) DO UPDATE SET
-                  python_refresh_seconds=EXCLUDED.python_refresh_seconds,
-                  history_refresh_seconds=EXCLUDED.history_refresh_seconds,
-                  judge_min_tests=EXCLUDED.judge_min_tests,
-                  require_ai_agreement=EXCLUDED.require_ai_agreement,
-                  require_ml_support=EXCLUDED.require_ml_support,
-                  updated_at=NOW()
-            """, (updated["python_refresh_seconds"], updated["history_refresh_seconds"], updated["judge_min_tests"], updated["require_ai_agreement"], updated["require_ml_support"]))
+                VALUES (1, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(id) DO UPDATE SET
+                  python_refresh_seconds=excluded.python_refresh_seconds,
+                  history_refresh_seconds=excluded.history_refresh_seconds,
+                  judge_min_tests=excluded.judge_min_tests,
+                  require_ai_agreement=excluded.require_ai_agreement,
+                  require_ml_support=excluded.require_ml_support,
+                  updated_at=CURRENT_TIMESTAMP
+            """, (updated["python_refresh_seconds"], updated["history_refresh_seconds"], updated["judge_min_tests"], int(updated["require_ai_agreement"]), int(updated["require_ml_support"])))
     return {"saved": True, **updated}
 
 @app.patch("/api/admin/history/{period}")
 def admin_edit_result(period: str, payload: dict, _: bool = Depends(require_admin)):
-    if not DATABASE_URL:
-        raise HTTPException(status_code=503, detail="Shared database is not configured.")
     try:
         number = int(payload.get("number"))
     except (TypeError, ValueError):
@@ -299,26 +323,43 @@ def admin_edit_result(period: str, payload: dict, _: bool = Depends(require_admi
     if number < 0 or number > 9:
         raise HTTPException(status_code=400, detail="number must be an integer from 0 to 9.")
     result = classify(number)
-    with psycopg.connect(DATABASE_URL, connect_timeout=8) as conn:
-        with conn.cursor() as cur:
-            cur.execute("UPDATE wingo_results SET number=%s, color=%s, size=%s, updated_at=NOW() WHERE period=%s", (number, result["color"], result["size"], period))
-            if cur.rowcount == 0:
-                raise HTTPException(status_code=404, detail="Period not found in shared history.")
+    if DATABASE_URL:
+        with psycopg.connect(DATABASE_URL, connect_timeout=8) as conn:
+            with conn.cursor() as cur:
+                cur.execute("UPDATE wingo_results SET number=%s, color=%s, size=%s, updated_at=NOW() WHERE period=%s", (number, result["color"], result["size"], period))
+                changed = cur.rowcount
+    else:
+        import sqlite3
+        db_path = os.getenv("WINGO_DB_PATH", os.path.join(os.path.dirname(__file__), "data", "wingo.db"))
+        with sqlite3.connect(db_path, timeout=15) as conn:
+            cur = conn.execute("UPDATE wingo_results SET number=?, color=?, size=?, updated_at=CURRENT_TIMESTAMP WHERE period=?", (number, result["color"], result["size"], period))
+            changed = cur.rowcount
+    if changed == 0:
+        raise HTTPException(status_code=404, detail="Period not found in shared history.")
     return {"updated": True, "period": period, **result}
 
 @app.delete("/api/admin/history")
 def admin_clear_history(_: bool = Depends(require_admin)):
-    if not DATABASE_URL:
-        raise HTTPException(status_code=503, detail="Shared database is not configured.")
-    with psycopg.connect(DATABASE_URL, connect_timeout=8, row_factory=dict_row) as conn:
-        with conn.cursor() as cur:
-            cur.execute("CREATE TABLE IF NOT EXISTS wingo_admin_state (id INTEGER PRIMARY KEY CHECK (id=1), cleared_through TEXT)")
-            cur.execute("INSERT INTO wingo_admin_state (id, cleared_through) VALUES (1, NULL) ON CONFLICT (id) DO NOTHING")
-            cur.execute("SELECT period FROM wingo_results ORDER BY period DESC LIMIT 1")
-            latest = cur.fetchone()
-            cutoff = latest["period"] if latest else None
-            cur.execute("DELETE FROM wingo_results")
-            cur.execute("UPDATE wingo_admin_state SET cleared_through=%s WHERE id=1", (cutoff,))
+    if DATABASE_URL:
+        with psycopg.connect(DATABASE_URL, connect_timeout=8, row_factory=dict_row) as conn:
+            with conn.cursor() as cur:
+                cur.execute("CREATE TABLE IF NOT EXISTS wingo_admin_state (id INTEGER PRIMARY KEY CHECK (id=1), cleared_through TEXT)")
+                cur.execute("INSERT INTO wingo_admin_state (id, cleared_through) VALUES (1, NULL) ON CONFLICT (id) DO NOTHING")
+                cur.execute("SELECT period FROM wingo_results ORDER BY period DESC LIMIT 1")
+                latest = cur.fetchone()
+                cutoff = latest["period"] if latest else None
+                cur.execute("DELETE FROM wingo_results")
+                cur.execute("UPDATE wingo_admin_state SET cleared_through=%s WHERE id=1", (cutoff,))
+    else:
+        import sqlite3
+        db_path = os.getenv("WINGO_DB_PATH", os.path.join(os.path.dirname(__file__), "data", "wingo.db"))
+        with sqlite3.connect(db_path, timeout=15) as conn:
+            conn.execute("CREATE TABLE IF NOT EXISTS wingo_admin_state (id INTEGER PRIMARY KEY CHECK (id=1), cleared_through TEXT)")
+            conn.execute("INSERT OR IGNORE INTO wingo_admin_state (id, cleared_through) VALUES (1, NULL)")
+            latest = conn.execute("SELECT period FROM wingo_results ORDER BY period DESC LIMIT 1").fetchone()
+            cutoff = latest[0] if latest else None
+            conn.execute("DELETE FROM wingo_results")
+            conn.execute("UPDATE wingo_admin_state SET cleared_through=? WHERE id=1", (cutoff,))
     return {"cleared": True, "cleared_through": cutoff, "message": "History cleared. Newer rounds will be collected automatically."}
 
 @app.get("/health")
