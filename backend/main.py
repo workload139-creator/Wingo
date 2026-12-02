@@ -161,9 +161,6 @@ async def fetch_history():
         else:
             items.extend(page)
     fresh_rows = normalize(items)[:HISTORY_LIMIT]
-    if not fresh_rows and not DATABASE_URL:
-        detail = "; ".join(errors[:3]) or "no recognized records"
-        raise HTTPException(status_code=502, detail=f"History source unavailable: {detail}")
     try:
         rows, storage = database_history(fresh_rows)
     except Exception as exc:
@@ -329,7 +326,7 @@ def health():
     return {
         "status": "ok",
         "service": "wingo-python-analysis",
-        "storage": "postgres" if DATABASE_URL else "not_configured",
+        "storage": "postgres" if DATABASE_URL else "sqlite_file",
         "history_limit": HISTORY_LIMIT,
         "time": datetime.now(timezone.utc).isoformat(),
     }
