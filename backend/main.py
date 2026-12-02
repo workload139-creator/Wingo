@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 import httpx
-from engine import analyze, classify
+from backend.engine import analyze, classify
 
 HISTORY_URL = os.getenv("WINGO_HISTORY_URL", "https://draw.ar-lottery01.com/WinGo/WinGo_30S/GetHistoryIssuePage.json?pageNo=1&pageSize=100")
 app = FastAPI(title="Wingo Python Analysis API", version="1.0.0")
