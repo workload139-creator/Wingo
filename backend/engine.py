@@ -243,14 +243,30 @@ def analyze(rows):
         valid = [p for p in predictions if p in LABELS[key]]
         vote_counts = Counter(valid)
         majority = [(label, count) for label, count in vote_counts.items() if count >= 2]
-        # Two or more independent models agreeing is enough to publish a provisional
-        # estimate. Validation is displayed separately and never fabricated as a gate.
-        combined = majority[0][0] if len(majority) == 1 else "NO CLEAR SIGNAL"
+        # Prefer consensus. If there is no 2+ vote, rank valid models by
+        # walk-forward accuracy; before tests exist, use the model's own score.
+        combined = majority[0][0] if len(majority) == 1 else None
+        combined_method = "majority consensus" if combined is not None else "best tested accuracy / provisional model score"
+        if combined is None and valid:
+            tested = int(test.get("tested", 0))
+            eligible = [name for name in ("ai_1", "ai_2", "ai_3", "ai_4") if models[name]["prediction"] in LABELS[key]]
+            if tested:
+                def rank_model(name):
+                    accuracy = test.get(name + "_accuracy")
+                    score = (models[name].get("scores") or {}).get(models[name]["prediction"], 0.0)
+                    return (float(accuracy) if accuracy is not None else -1.0, float(score), name == "ai_4")
+                winner = max(eligible, key=rank_model) if eligible else None
+            else:
+                winner = max(eligible, key=lambda name: ((models[name].get("scores") or {}).get(models[name]["prediction"], 0.0), name == "ai_4"), default=None)
+            if winner:
+                combined = models[winner]["prediction"]
+                combined_method += " · " + winner
+        combined = combined or "INSUFFICIENT DATA"
         output[key] = {
             **models,
             "direct_result": models["ai_4"]["prediction"],
             "history_feed": {"records_sent": len(history), "source": "shared settled-history feed", "same_feed_for_all_models": True},
-            "combined": combined, "agreement": len(majority) == 1,
+            "combined": combined, "combined_method": combined_method, "agreement": len(majority) == 1,
             "walk_forward": test,
             "note": "All models use the same up-to-500 settled results; validation is chronological and not a future guarantee.",
         }
