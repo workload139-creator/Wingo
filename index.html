@@ -50,7 +50,8 @@ async function refreshPythonEngine(){
   const predictionLine=(key,field)=>keys.map(k=>{const x=models[k]?.[field]?.prediction;return (k==='color'?'C ':k==='number'?'N ':'S ')+val(x)}).join(' · ');
   pyText('pyAI1',predictionLine('all','ai_1'));
   pyText('pyAI2',predictionLine('all','ai_2'));
-  pyText('pyAI3',predictionLine('all','ai_3'));\n  pyText('pyAI4',keys.map(k=>{const x=models[k]?.ai_4?.prediction;return (k==='color'?'C ':k==='number'?'N ':'S ')+val(x)}).join(' · '));
+  pyText('pyAI3',predictionLine('all','ai_3'));
+  pyText('pyAI4',keys.map(k=>{const x=models[k]?.ai_4?.prediction;return (k==='color'?'C ':k==='number'?'N ':'S ')+val(x)}).join(' · '));
   pyText('pyAI1Detail','Weighted frequency · same '+data.records_used+' records');
   pyText('pyAI2Detail','Random Forest · past-only training samples');
   pyText('pyAI3Detail','Extra Trees · past-only training samples');
