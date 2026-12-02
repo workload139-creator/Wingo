@@ -122,3 +122,46 @@ async def analysis():
         "history": rows,
         **result,
     }
+
+
+@app.post("/api/judge")
+async def judge(payload: dict):
+    """AI-3 checks Assessment and Agent against Python ML evidence."""
+    try:
+        rows, raw_records, page_errors = await fetch_history()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"History source unavailable: {type(exc).__name__}")
+    period = str(payload.get("period", ""))
+    if not rows or period != rows[0]["period"]:
+        raise HTTPException(status_code=409, detail="History changed; refresh estimates for the latest settled period.")
+    candidates = payload.get("candidates") or {}
+    result = analyze(rows)
+    final = {}
+    for key in ("color", "number", "size"):
+        pair = candidates.get(key) or {}
+        assessment, agent = str(pair.get("assessment", "")), str(pair.get("agent", ""))
+        model = result["models"][key]
+        rf, extra = str(model["ai_2"]["prediction"]), str(model["ai_3"]["prediction"])
+        test = model["walk_forward"]
+        best = max(test.get("ai_1_accuracy", 0), test.get("ai_2_accuracy", 0), test.get("ai_3_accuracy", 0))
+        enough = test.get("tested", 0) >= 20 and best > test.get("baseline", 1)
+        agreement = bool(assessment) and assessment == agent
+        ml_support = assessment in (rf, extra)
+        approved = agreement and ml_support and enough
+        reasons = []
+        if not agreement: reasons.append("Assessment and Agent disagree")
+        if not ml_support: reasons.append("Python ML models do not support the shared pick")
+        if not enough: reasons.append("insufficient walk-forward evidence above baseline")
+        final[key] = {
+            "prediction": assessment if approved else "NO CLEAR SIGNAL",
+            "assessment": assessment or "—", "agent": agent or "—",
+            "random_forest": rf, "extra_trees": extra,
+            "agreement": agreement, "ml_support": ml_support,
+            "walk_forward_tests": test.get("tested", 0),
+            "best_walk_forward_accuracy": best, "baseline": test.get("baseline", 0),
+            "reason": "Both AIs agree, Python ML supports it and validation clears baseline." if approved else "Judge blocked: " + "; ".join(reasons),
+        }
+    return {"latest_period": period, "final": final, "records_used": len(rows),
+            "records_received_from_pages": raw_records, "pages_requested": MAX_PAGES,
+            "page_errors": page_errors, "judge": "AI-3 Python Judge",
+            "disclaimer": "Experimental analysis only; no result is guaranteed."}
