@@ -80,7 +80,7 @@ def model_agent(history, key):
                 "sample_size": len(chronological), "method": "scikit-learn RandomForest (insufficient training diversity)"}
 
     model = RandomForestClassifier(
-        n_estimators=160,
+        n_estimators=60,
         max_depth=4,
         min_samples_leaf=2,
         max_features="sqrt",
@@ -103,7 +103,7 @@ def _walk_forward(rows, key):
         return {"tested": 0, "assessment_hits": 0, "agent_hits": 0,
                 "baseline": round(1 / len(LABELS[key]), 4)}
     ah = gh = tested = 0
-    for i in range(30, len(chronological)):
+    # Test only the latest 20 unseen rounds to keep API response time practical.\n    start_index = max(30, len(chronological) - 20)\n    for i in range(start_index, len(chronological)):
         past = list(reversed(chronological[:i]))
         actual = str(chronological[i][key])
         if model_assessment(past, key)["prediction"] == actual:
