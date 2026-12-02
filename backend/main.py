@@ -421,8 +421,19 @@ async def judge(payload: dict):
                 chosen = metrics[best_name]["prediction"] if best_name else "NO CLEAR SIGNAL"
                 method = "Historical accuracy tie-break" if best_name else "Unresolved model tie"
             elif len(tied) > 1:
-                chosen = "NO CLEAR SIGNAL"
-                method = "Provisional models are tied; waiting for more settled history."
+                # Resolve provisional vote ties with the models' independently
+                # normalized score distributions, never with a fabricated accuracy.
+                aggregate = {label: 0.0 for label in labels_by_key[key]}
+                for name in valid_models:
+                    score_map = section[name].get("scores") or {}
+                    total_score = sum(max(0.0, float(score_map.get(label, 0.0))) for label in labels_by_key[key])
+                    if total_score:
+                        for label in labels_by_key[key]:
+                            aggregate[label] += max(0.0, float(score_map.get(label, 0.0))) / total_score
+                best_score = max(aggregate.values()) if aggregate else 0.0
+                score_ties = [label for label, score in aggregate.items() if abs(score - best_score) < 1e-9]
+                chosen = score_ties[0] if len(score_ties) == 1 else "NO CLEAR SIGNAL"
+                method = "Provisional vote tie-break using combined model score rankings" if chosen != "NO CLEAR SIGNAL" else "Exact model-score tie; waiting for more settled history."
             else:
                 chosen = tied[0]
                 if validation_ready:
