@@ -5,8 +5,9 @@ WinGo 30-second historical-results research dashboard. The UI is HTML, but predi
 ## Python prediction backend
 - FastAPI service in `backend/`.
 - AI 1: recency-weighted frequency over the latest 30/100 settled records.
-- AI 2: rolling-window distribution plus conditional transition analysis.
-- AI 3: combined signal only when both models agree, there are at least 20 walk-forward tests, and the stronger model beats the simple category baseline. Otherwise it returns `NO CLEAR SIGNAL`.
+- AI 2: scikit-learn RandomForestClassifier trained on chronological, past-only examples from the same latest 100 settled records.
+- AI 3: scikit-learn ExtraTreesClassifier trained on that same history using the same leakage-safe feature process.
+- Combined signal: requires all three model outputs to agree, at least 20 chronological walk-forward tests, and at least one model to beat the naive category baseline. Otherwise it returns `NO CLEAR SIGNAL`.
 - Each category (Colour, Number 0–9, Big/Small) is tested separately using walk-forward validation.
 - The API fetches up to 100 records from the configured public history source. Override with `WINGO_HISTORY_URL`.
 
@@ -28,4 +29,4 @@ The default public history endpoint is a third-party endpoint, not verified as a
 Compare its latest period and result with the game page before relying on data. No results are fabricated when the endpoint fails.
 
 ## Prediction integrity
-Python is the backend language; HTML remains only the presentation layer. These are transparent statistical models, not a trained neural network. A more complex ML model trained on only 100 draws is likely to overfit. Historical frequency, streaks, and transitions do not establish a reliable signal for independent random outcomes. Model scores are not calibrated probabilities or guarantees. Number estimates are especially uncertain (10 possible digits). This project is research display only, not betting advice.
+Python is the backend language; HTML remains only the presentation layer. AI 1 is a weighted-frequency statistical baseline; AI 2 and AI 3 are supervised scikit-learn models retrained from the latest settled history on each analysis request. They are not neural networks. A more complex ML model trained on only 100 draws is likely to overfit. Historical frequency, streaks, and transitions do not establish a reliable signal for independent random outcomes. Model scores are not calibrated probabilities or guarantees. Number estimates are especially uncertain (10 possible digits). This project is research display only, not betting advice.
