@@ -344,7 +344,7 @@ async def analysis():
 
 @app.post("/api/judge")
 async def judge(payload: dict):
-    """AI-3 Judge validates Assessment/Agent against ML evidence and AI-4 direct history result."""
+    """Choose one final estimate using four independently scored models."""
     try:
         rows, raw_records, page_errors, storage = await fetch_history()
     except Exception as exc:
@@ -352,49 +352,124 @@ async def judge(payload: dict):
     period = str(payload.get("period", ""))
     if not rows or period != rows[0]["period"]:
         raise HTTPException(status_code=409, detail="History changed; refresh estimates for the latest settled period.")
-    candidates = payload.get("candidates") or {}
     try:
         settings = read_admin_settings()
     except Exception:
         settings = dict(DEFAULT_SETTINGS)
     result = analyze(rows)
     final = {}
+    model_names = ("ai_1", "ai_2", "ai_3", "ai_4")
+    labels_by_key = {
+        "color": ("Red", "Green", "Violet"),
+        "number": tuple(str(n) for n in range(10)),
+        "size": ("Small", "Big"),
+    }
     for key in ("color", "number", "size"):
-        pair = candidates.get(key) or {}
-        assessment, agent = str(pair.get("assessment", "")), str(pair.get("agent", ""))
-        model = result["models"][key]
-        rf, extra = str(model["ai_2"]["prediction"]), str(model["ai_3"]["prediction"])
-        direct = str(model["ai_4"]["prediction"])
-        test = model["walk_forward"]
-        best = max(test.get("ai_1_accuracy", 0), test.get("ai_2_accuracy", 0), test.get("ai_3_accuracy", 0), test.get("ai_4_accuracy", 0))
-        enough = test.get("tested", 0) >= settings["judge_min_tests"] and best > test.get("baseline", 1)
-        agreement = bool(assessment) and assessment == agent
-        ml_support = assessment in (rf, extra)
-        direct_support = assessment == direct
-        approved = enough and (agreement or not settings["require_ai_agreement"]) and (ml_support or not settings["require_ml_support"]) and direct_support
-        reasons = []
-        if settings["require_ai_agreement"] and not agreement:
-            reasons.append("Assessment and Agent disagree")
-        if settings["require_ml_support"] and not ml_support:
-            reasons.append("Python ML models do not support the shared pick")
-        if not direct_support:
-            reasons.append("AI-4 Direct Result does not support the shared pick")
-        if not enough:
-            reasons.append("insufficient walk-forward evidence above baseline")
+        section = result["models"][key]
+        validation = section["walk_forward"]
+        tested = int(validation.get("tested", 0))
+        baseline = float(validation.get("baseline", 1 / len(labels_by_key[key])))
+        metrics = {}
+        votes = {}
+        for name in model_names:
+            item = section[name]
+            prediction = str(item.get("prediction", "INSUFFICIENT DATA"))
+            accuracy = validation.get(name + "_accuracy")
+            hits = validation.get(name + "_hits")
+            metrics[name] = {
+                "prediction": prediction,
+                "accuracy": accuracy,
+                "hits": hits,
+                "sample_size": item.get("sample_size", len(rows)),
+                "training_samples": item.get("training_samples"),
+                "training_stage": item.get("training_stage", "history"),
+            }
+            if prediction in labels_by_key[key]:
+                votes.setdefault(prediction, []).append(name)
+
+        valid_models = [name for name in model_names if metrics[name]["prediction"] in labels_by_key[key]]
+        if not valid_models:
+            chosen = "NO CLEAR SIGNAL"
+            method = "No model has enough usable data."
+            support = 0
+            confidence = "Unavailable"
+        else:
+            # Once chronological tests exist, favour models that beat the category baseline.
+            # Until then, use a transparent provisional vote rather than fabricate accuracy.
+            validation_ready = tested >= int(settings["judge_min_tests"])
+            weights = {}
+            for name in valid_models:
+                acc = metrics[name]["accuracy"]
+                if validation_ready and acc is not None:
+                    weights[name] = max(0.01, float(acc) - baseline + 0.02)
+                else:
+                    weights[name] = 1.0
+            totals = {}
+            for name in valid_models:
+                pick = metrics[name]["prediction"]
+                totals[pick] = totals.get(pick, 0.0) + weights[name]
+            top_weight = max(totals.values())
+            tied = [pick for pick, weight in totals.items() if abs(weight - top_weight) < 1e-9]
+            if len(tied) > 1 and validation_ready:
+                # Tie-break with the best validated model's own prediction.
+                ranked = sorted(
+                    (name for name in valid_models if metrics[name]["accuracy"] is not None),
+                    key=lambda name: (float(metrics[name]["accuracy"]), name == "ai_4"),
+                    reverse=True,
+                )
+                best_name = ranked[0] if ranked else None
+                chosen = metrics[best_name]["prediction"] if best_name else "NO CLEAR SIGNAL"
+                method = "Historical accuracy tie-break" if best_name else "Unresolved model tie"
+            elif len(tied) > 1:
+                chosen = "NO CLEAR SIGNAL"
+                method = "Provisional models are tied; waiting for more settled history."
+            else:
+                chosen = tied[0]
+                if validation_ready:
+                    method = "Weighted vote by chronological walk-forward accuracy"
+                else:
+                    method = "Provisional majority vote; historical validation sample is still growing"
+            support = sum(1 for name in valid_models if metrics[name]["prediction"] == chosen)
+            confidence = ("Historical validation available" if validation_ready else "Provisional · validation not mature")
+            if validation_ready and chosen != "NO CLEAR SIGNAL":
+                best_acc = max(
+                    (float(metrics[name]["accuracy"]) for name in valid_models if metrics[name]["accuracy"] is not None),
+                    default=0.0,
+                )
+                if best_acc <= baseline:
+                    confidence = "Low · no model has beaten baseline"
+            else:
+                best_acc = max(
+                    (float(metrics[name]["accuracy"]) for name in valid_models if metrics[name]["accuracy"] is not None),
+                    default=0.0,
+                )
+
         final[key] = {
-            "prediction": direct if approved else "NO CLEAR SIGNAL",
-            "assessment": assessment or "—", "agent": agent or "—",
-            "random_forest": rf, "extra_trees": extra, "ai_4_direct_result": direct, "direct_support": direct_support,
-            "agreement": agreement, "ml_support": ml_support,
-            "walk_forward_tests": test.get("tested", 0),
-            "best_walk_forward_accuracy": best, "baseline": test.get("baseline", 0),
-            "reason": "Assessment and Agent agree, Python ML and AI-4 direct history support it, and validation clears baseline." if approved else "Judge blocked: " + "; ".join(reasons),
+            "prediction": chosen,
+            "method": method,
+            "supporting_models": support,
+            "valid_models": len(valid_models),
+            "confidence": confidence,
+            "walk_forward_tests": tested,
+            "best_walk_forward_accuracy": round(best_acc, 4) if valid_models else 0,
+            "baseline": baseline,
+            "models": metrics,
+            "reason": (
+                f"{support}/{len(valid_models)} available AI models support {chosen}. "
+                f"{method}. Tests: {tested}; best historical accuracy: "
+                f"{round(best_acc * 100, 1) if valid_models else 0}% vs baseline {round(baseline * 100, 1)}%."
+            ),
         }
     return {
-        "latest_period": period, "final": final, "records_used": len(rows),
-        "records_received_from_pages": raw_records, "pages_requested": MAX_PAGES,
-        "page_errors": page_errors, "storage": storage,
-        "judge": "AI-3 Python Judge + AI-4 Direct Result",
+        "latest_period": period,
+        "target_period": str(int(period) + 1) if period.isdigit() else "NEXT-" + period,
+        "final": final,
+        "records_used": len(rows),
+        "records_received_from_pages": raw_records,
+        "pages_requested": MAX_PAGES,
+        "page_errors": page_errors,
+        "storage": storage,
+        "judge": "Four-AI Accuracy Weighted Final Judge",
         "settings": settings,
-        "disclaimer": "Experimental analysis only; no result is guaranteed.",
+        "disclaimer": "Experimental statistical estimate only. Historical accuracy does not guarantee future outcomes; WinGo may be random.",
     }
