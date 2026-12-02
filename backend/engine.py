@@ -15,7 +15,7 @@ LABELS = {
     "number": [str(i) for i in range(10)],
     "size": ["Small", "Big"],
 }
-HISTORY_LIMIT = 500
+HISTORY_LIMIT = None  # No fixed training-history cap; feature windows remain bounded.
 
 
 def classify(n: int) -> dict[str, Any]:
@@ -82,7 +82,7 @@ def _features(past_chronological, key):
 
 
 def _training_data(history, key):
-    chronological = list(reversed(history[:HISTORY_LIMIT]))
+    chronological = list(reversed(history))
     x_train, y_train = [], []
     # Begin learning after 5 settled results. Early lag features are padded,
     # while rolling windows naturally use whatever history is available.
@@ -145,7 +145,7 @@ def model_assessment(history, key):
             scores[label] += (weight / weight_total) * distribution[label]
     return {
         "prediction": max(labels, key=lambda label: scores[label]),
-        "scores": scores, "sample_size": min(len(history), HISTORY_LIMIT),
+        "scores": scores, "sample_size": len(history),
         "method": "AI 1: multi-window Bayesian frequency + recency weighting",
         "windows": [min(w, len(history)) for w, _ in available],
     }
@@ -170,7 +170,7 @@ def model_extra_trees(history, key):
 def model_direct_result(history, key):
     """AI 4: transition and multi-window pattern analysis over up to 500 records."""
     labels = LABELS[key]
-    chronological = list(reversed(history[:HISTORY_LIMIT]))
+    chronological = list(reversed(history))
     if len(chronological) < 2:
         return {"prediction": "INSUFFICIENT DATA", "scores": {}, "sample_size": len(chronological),
                 "method": "AI 4: direct history transition + frequency"}
@@ -185,7 +185,7 @@ def model_direct_result(history, key):
                 # Recent matching transitions receive a little more influence.
                 weighted_transition[nxt] += (i + 1) / max(1, len(chronological))
     total = sum(weighted_transition.values())
-    long_freq = _distribution(history[:500], key, labels)
+    long_freq = _distribution(history, key, labels)
     recent_freq = _distribution(history[:50], key, labels)
     scores = {}
     for label in labels:
@@ -194,7 +194,7 @@ def model_direct_result(history, key):
         scores[label] = 0.45 * trans_score + 0.35 * recent_freq[label] + 0.20 * long_freq[label]
     return {
         "prediction": max(labels, key=lambda label: scores[label]), "scores": scores,
-        "sample_size": min(len(history), HISTORY_LIMIT),
+        "sample_size": len(history),
         "matching_transitions": sum(transition.values()),
         "method": "AI 4: 500-history transition + recent/long frequency",
         "input_source": "shared settled-history feed",
@@ -202,7 +202,7 @@ def model_direct_result(history, key):
 
 
 def _walk_forward(rows, key):
-    chronological = list(reversed(rows[:HISTORY_LIMIT]))
+    chronological = list(reversed(rows))
     baseline = round(1 / len(LABELS[key]), 4)
     if len(chronological) < 8:
         return {"tested": 0, "baseline": baseline, "note": "Collecting: walk-forward checks begin once 8 settled records are available."}
@@ -229,7 +229,7 @@ def _walk_forward(rows, key):
 
 
 def analyze(rows):
-    history = rows[:HISTORY_LIMIT]
+    history = rows
     output = {}
     for key in ("color", "number", "size"):
         models = {
@@ -268,7 +268,7 @@ def analyze(rows):
             "history_feed": {"records_sent": len(history), "source": "shared settled-history feed", "same_feed_for_all_models": True},
             "combined": combined, "combined_method": combined_method, "agreement": len(majority) == 1,
             "walk_forward": test,
-            "note": "All models use the same up-to-500 settled results; validation is chronological and not a future guarantee.",
+            "note": "All models use the same all archived settled results settled results; validation is chronological and not a future guarantee.",
         }
     return {
         "records_used": len(history),
