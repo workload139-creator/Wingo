@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090d18">
+<title>Demo Money Simulator · Wingo</title>
+<style>
+:root{color-scheme:dark;--bg:#090d18;--panel:#111a2b;--line:#283750;--muted:#94a5bf;--text:#eef4ff;--cyan:#42d9ed;--green:#35d39a;--red:#ff6680;--gold:#ffc66d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -15%,#1c3455 0,transparent 43%),var(--bg);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+.wrap{max-width:980px;margin:auto;padding:18px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.brand{font-size:22px;font-weight:900;letter-spacing:.7px}.brand span{color:var(--cyan)}a{color:var(--cyan);text-decoration:none}.muted,.small{color:var(--muted)}.small{font-size:12px;line-height:1.55}.panel{background:linear-gradient(145deg,#142137,#0e1726);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}.tag{display:inline-block;border:1px solid var(--line);border-radius:30px;padding:6px 10px;font-size:11px;color:var(--gold)}h1{font-size:25px;margin:18px 0 4px}h2{font-size:17px;margin:0 0 12px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.stat{background:#0a1422;border:1px solid var(--line);border-radius:12px;padding:13px;min-width:0}.stat span{display:block;color:var(--muted);font-size:12px}.stat b{display:block;font-size:22px;margin-top:5px;overflow-wrap:anywhere}.green{color:var(--green)}.red{color:var(--red)}.gold{color:var(--gold)}.formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field label{display:block;color:var(--muted);font-size:12px;margin-bottom:6px}input,select{width:100%;background:#08111e;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;min-width:0}button{border:1px solid var(--line);border-radius:10px;padding:11px 14px;background:#1a2a42;color:var(--text);font-weight:750;font:inherit;cursor:pointer}button.primary{background:#087e96;border-color:#087e96}button.danger{border-color:#673344;color:#ff9bad;background:#281722}.buttons{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}.chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.chips button{padding:8px 13px}.bar{height:10px;background:#25344c;border-radius:20px;overflow:hidden;margin:10px 0}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--green));transition:width .2s}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:580px;font-size:13px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600}.empty{text-align:center;color:var(--muted);padding:22px}.notice{border-left:3px solid var(--gold);padding:10px 12px;background:#211d15;border-radius:8px;color:#f2d49a;font-size:12px;line-height:1.55}.foot{text-align:center;color:var(--muted);font-size:11px;padding:20px}
+@media(max-width:700px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.formgrid{grid-template-columns:1fr}.wrap{padding:12px}.stat b{font-size:19px}}
+</style>
+</head>
+<body><main class="wrap">
+<header class="top"><div><div class="brand">WINGO <span>DEMO MONEY</span></div><div class="small">Independent simulator · virtual balance only</div></div><a href="index.html">← Back to Wingo</a></header>
+<h1>Demo Profit / Loss Calculator</h1>
+<p class="small">₹10, ₹20 ya apni demo amount se har round ka hisaab record karein. Profit/loss aapke enter kiye gaye demo return se calculate hoga.</p>
+<div class="chips"><span class="tag">DEMO ONLY</span><span class="tag">NO REAL MONEY</span><span class="tag">NO AUTO BETTING</span></div>
+<section class="panel"><h2>Demo account summary</h2><div class="grid">
+<div class="stat"><span>Virtual balance</span><b id="balance">₹1,000.00</b></div>
+<div class="stat"><span>Aaj ka net P/L</span><b id="todayNet">₹0.00</b></div>
+<div class="stat"><span>Total profit</span><b class="green" id="totalProfit">₹0.00</b></div>
+<div class="stat"><span>Total loss</span><b class="red" id="totalLoss">₹0.00</b></div>
+</div><p class="small" id="roundCount">0 demo rounds recorded · records are saved only in this browser</p></section>
+<section class="panel"><h2>Record a demo round</h2>
+<div class="formgrid">
+<div class="field"><label for="stake">Demo amount (₹)</label><input id="stake" type="number" min="1" max="1000000" step="1" value="10"></div>
+<div class="field"><label for="returned">Total demo return after result (₹)</label><input id="returned" type="number" min="0" max="1000000" step="0.01" value="0"></div>
+<div class="field"><label for="result">Round outcome</label><select id="result"><option value="loss">Loss / no return</option><option value="win">Win / return received</option><option value="other">Other / partial return</option></select></div>
+<div class="field"><label for="note">Note (optional)</label><input id="note" type="text" maxlength="80" placeholder="Example: Demo round 1"></div>
+</div>
+<div class="chips"><button type="button" data-stake="10">₹10</button><button type="button" data-stake="20">₹20</button><button type="button" data-stake="50">₹50</button><button type="button" data-stake="100">₹100</button></div>
+<div class="buttons"><button class="primary" id="add">Save demo round</button><button id="resetForm">Reset fields</button></div>
+<p class="small">Net P/L = total return − demo amount. Example: ₹20 amount aur ₹0 return = ₹20 loss; ₹20 amount aur ₹35 return = ₹15 profit. Koi fixed payout ya winning probability assume nahi ki jaati.</p>
+</section>
+<section class="panel"><h2>Daily ₹1,000 target tracker (optional)</h2><div class="grid">
+<div class="stat"><span>Daily target</span><b>₹1,000</b></div><div class="stat"><span>Today's net P/L</span><b id="targetCurrent">₹0.00</b></div><div class="stat"><span>Target remaining</span><b id="targetLeft">₹1,000.00</b></div><div class="stat"><span>Progress</span><b id="targetPct">0%</b></div></div><div class="bar"><i id="targetBar"></i></div><p class="small">Yeh sirf mathematical tracker hai, earning estimate ya guarantee nahi. Loss hone par progress negative/zero hi rahegi.</p></section>
+<section class="panel"><div class="top"><h2>Recent demo history</h2><span class="small" id="historyCount">0 records</span></div><div class="tablewrap"><table><thead><tr><th>Date & time</th><th>Amount</th><th>Return</th><th>Net P/L</th><th>Outcome</th><th>Note</th></tr></thead><tbody id="history"><tr><td class="empty" colspan="6">Abhi koi demo round nahi hai.</td></tr></tbody></table></div><div class="buttons"><button id="export">Export CSV</button><button class="danger" id="clear">Clear demo history</button></div><p class="small">Maximum 500 recent rounds local browser storage mein rakhe jayenge. Is page ka data Wingo AI, live history, API ya database ko send nahi hota.</p></section>
+<div class="notice">Important: WinGo jaise games ke outcomes random ho sakte hain. ₹10/₹20 se roz ₹1,000 profit ki guarantee nahi hoti. Is page par sirf manually entered virtual demo amounts aur returns ka record banta hai; yeh prediction ya betting advice nahi hai.</div>
+<div class="foot">Wingo Demo Money · Separate page · Local browser data only</div>
+</main>
+<script>
+(()=> {
+'use strict';
+const KEY='wingo_demo_money_v1', START=1000, TARGET=1000, $=id=>document.getElementById(id);
+let rows=[];
+const money=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function load(){try{const v=JSON.parse(localStorage.getItem(KEY)||'[]');rows=Array.isArray(v)?v.filter(x=>x&&Number.isFinite(+x.stake)&&Number.isFinite(+x.returned)).slice(0,500):[]}catch(e){rows=[]}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(rows.slice(0,500)))}catch(e){alert('Browser storage full ya unavailable hai. CSV export karke kuch purane records clear karein.')} }
+function dayKey(t){const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function render(){
+ const today=dayKey(Date.now()), todayRows=rows.filter(r=>dayKey(r.time)===today);
+ const profit=rows.reduce((s,r)=>s+Math.max(0,r.net),0), loss=rows.reduce((s,r)=>s+Math.max(0,-r.net),0);
+ const net=rows.reduce((s,r)=>s+r.net,0), todayNet=todayRows.reduce((s,r)=>s+r.net,0);
+ $('balance').textContent=money(START+net);$('todayNet').textContent=money(todayNet);$('todayNet').className=todayNet>=0?'green':'red';
+ $('totalProfit').textContent=money(profit);$('totalLoss').textContent=money(loss);$('roundCount').textContent=rows.length+' demo rounds recorded · '+todayRows.length+' today · browser-only data';
+ $('targetCurrent').textContent=money(todayNet);$('targetCurrent').className=todayNet>=0?'green':'red';
+ $('targetLeft').textContent=money(Math.max(0,TARGET-todayNet));const pct=Math.max(0,Math.min(100,todayNet/TARGET*100));$('targetPct').textContent=Math.floor(pct)+'%';$('targetBar').style.width=pct+'%';
+ $('historyCount').textContent=rows.length+' / 500 records';
+ $('history').innerHTML=rows.length?rows.slice(0,50).map(r=>'<tr><td>'+safe(new Date(r.time).toLocaleString('en-IN'))+'</td><td>'+money(r.stake)+'</td><td>'+money(r.returned)+'</td><td class="'+(r.net>=0?'green':'red')+'">'+(r.net>0?'+':'')+money(r.net)+'</td><td>'+safe(r.outcome)+'</td><td>'+safe(r.note||'—')+'</td></tr>').join(''):'<tr><td class="empty" colspan="6">Abhi koi demo round nahi hai.</td></tr>';
+}
+$('add').addEventListener('click',()=>{
+ const stake=Number($('stake').value), returned=Number($('returned').value);
+ if(!Number.isFinite(stake)||stake<=0||stake>1000000){alert('Demo amount ₹1 se ₹10,00,000 ke beech dalein.');return}
+ if(!Number.isFinite(returned)||returned<0||returned>1000000){alert('Valid demo return dalein (₹0 ya usse zyada).');return}
+ const net=returned-stake, outcome=net>0?'Profit':net<0?'Loss':'Break-even';
+ rows.unshift({time:Date.now(),stake,returned,net,outcome,note:$('note').value.trim()});rows=rows.slice(0,500);save();render();
+ $('note').value='';$('returned').value='0';$('result').value='loss';
+});
+$('result').addEventListener('change',()=>{if($('result').value==='loss')$('returned').value='0';});
+document.querySelectorAll('[data-stake]').forEach(b=>b.addEventListener('click',()=>{$('stake').value=b.dataset.stake;}));
+$('resetForm').addEventListener('click',()=>{$('stake').value='10';$('returned').value='0';$('result').value='loss';$('note').value='';});
+$('clear').addEventListener('click',()=>{if(confirm('Kya aap is browser ki saari demo history clear karna chahte hain?')){rows=[];save();render();}});
+$('export').addEventListener('click',()=>{
+ const lines=[['time','demo_amount','demo_return','net_profit_loss','outcome','note'],...rows.map(r=>[new Date(r.time).toISOString(),r.stake,r.returned,r.net,r.outcome,r.note||''])];
+ const csv=lines.map(a=>a.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
+ const blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='wingo-demo-history.csv';a.click();URL.revokeObjectURL(url);
+});
+load();render();
+})();
+</script>
+</body></html>
