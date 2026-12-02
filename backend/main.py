@@ -1,11 +1,14 @@
 import asyncio
 import os
+import hmac
+import hashlib
+import time
 from datetime import datetime, timezone
 
 import httpx
 import psycopg
 from psycopg.rows import dict_row
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Header, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from backend.engine import analyze, classify
 
@@ -17,6 +20,7 @@ PAGE_SIZE = min(100, max(1, int(os.getenv("WINGO_HISTORY_PAGE_SIZE", "100"))))
 MAX_PAGES = min(5, max(1, int(os.getenv("WINGO_HISTORY_MAX_PAGES", "5"))))
 HISTORY_LIMIT = 500
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+ADMIN_PASSWORD = os.getenv("WINGO_ADMIN_PASSWORD", "").strip()
 
 app = FastAPI(title="Wingo Python Analysis API", version="1.2.0")
 app.add_middleware(
@@ -149,6 +153,76 @@ async def fetch_history():
         raise HTTPException(status_code=502, detail=f"History source unavailable: {detail}")
     return rows, len(items), errors, storage
 
+
+
+def admin_signature(timestamp: str) -> str:
+    if not ADMIN_PASSWORD:
+        raise HTTPException(status_code=503, detail="Admin password is not configured on the server.")
+    return hmac.new(ADMIN_PASSWORD.encode(), timestamp.encode(), hashlib.sha256).hexdigest()
+
+def require_admin(authorization: str = Header(default="")):
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Admin login required.")
+    token = authorization[7:].split(".", 1)
+    if len(token) != 2:
+        raise HTTPException(status_code=401, detail="Invalid admin session.")
+    timestamp, signature = token
+    try:
+        issued = int(timestamp)
+    except ValueError:
+        raise HTTPException(status_code=401, detail="Invalid admin session.")
+    if time.time() - issued > 43200 or issued > time.time() + 60:
+        raise HTTPException(status_code=401, detail="Admin session expired. Login again.")
+    if not hmac.compare_digest(admin_signature(timestamp), signature):
+        raise HTTPException(status_code=401, detail="Invalid admin session.")
+    return True
+
+@app.post("/api/admin/login")
+def admin_login(payload: dict):
+    password = str(payload.get("password", ""))
+    if not ADMIN_PASSWORD:
+        raise HTTPException(status_code=503, detail="Admin password is not configured on the server.")
+    if not hmac.compare_digest(password, ADMIN_PASSWORD):
+        raise HTTPException(status_code=401, detail="Incorrect admin password.")
+    timestamp = str(int(time.time()))
+    return {"token": timestamp + "." + admin_signature(timestamp), "expires_in": 43200}
+
+@app.get("/api/admin/status")
+def admin_status(_: bool = Depends(require_admin)):
+    return {"authenticated": True, "role": "admin", "permissions": ["view", "edit", "clear"]}
+
+@app.patch("/api/admin/history/{period}")
+def admin_edit_result(period: str, payload: dict, _: bool = Depends(require_admin)):
+    if not DATABASE_URL:
+        raise HTTPException(status_code=503, detail="Shared database is not configured.")
+    try:
+        number = int(payload.get("number"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="number must be an integer from 0 to 9.")
+    if number < 0 or number > 9:
+        raise HTTPException(status_code=400, detail="number must be an integer from 0 to 9.")
+    result = classify(number)
+    with psycopg.connect(DATABASE_URL, connect_timeout=8) as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE wingo_results SET number=%s, color=%s, size=%s, updated_at=NOW() WHERE period=%s", (number, result["color"], result["size"], period))
+            if cur.rowcount == 0:
+                raise HTTPException(status_code=404, detail="Period not found in shared history.")
+    return {"updated": True, "period": period, **result}
+
+@app.delete("/api/admin/history")
+def admin_clear_history(_: bool = Depends(require_admin)):
+    if not DATABASE_URL:
+        raise HTTPException(status_code=503, detail="Shared database is not configured.")
+    with psycopg.connect(DATABASE_URL, connect_timeout=8, row_factory=dict_row) as conn:
+        with conn.cursor() as cur:
+            cur.execute("CREATE TABLE IF NOT EXISTS wingo_admin_state (id INTEGER PRIMARY KEY CHECK (id=1), cleared_through TEXT)")
+            cur.execute("INSERT INTO wingo_admin_state (id, cleared_through) VALUES (1, NULL) ON CONFLICT (id) DO NOTHING")
+            cur.execute("SELECT period FROM wingo_results ORDER BY period DESC LIMIT 1")
+            latest = cur.fetchone()
+            cutoff = latest["period"] if latest else None
+            cur.execute("DELETE FROM wingo_results")
+            cur.execute("UPDATE wingo_admin_state SET cleared_through=%s WHERE id=1", (cutoff,))
+    return {"cleared": True, "cleared_through": cutoff, "message": "History cleared. Newer rounds will be collected automatically."}
 
 @app.get("/health")
 def health():
