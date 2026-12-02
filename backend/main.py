@@ -472,13 +472,13 @@ async def judge(payload: dict):
             "risk_note": ("Historical walk-forward miss rate only; not a real-world loss probability." if historical_miss_rate is not None else "No tested accuracy yet; risk cannot be estimated from validation."),
             "confidence": confidence,
             "walk_forward_tests": tested,
-            "best_walk_forward_accuracy": round(best_acc, 4) if valid_models else 0,
+            "best_walk_forward_accuracy": round(best_acc, 4) if best_acc is not None else None,
             "baseline": baseline,
             "models": metrics,
             "reason": (
                 f"{support}/{len(valid_models)} available AI models support {chosen}. "
                 f"{method}. Tests: {tested}; best historical accuracy: "
-                f"{round(best_acc * 100, 1) if valid_models else 0}% vs baseline {round(baseline * 100, 1)}%."
+                f"{round(best_acc * 100, 1) if best_acc is not None else 'not measured'}% vs baseline {round(baseline * 100, 1)}%."
             ),
         }
     return {
@@ -490,7 +490,7 @@ async def judge(payload: dict):
         "pages_requested": MAX_PAGES,
         "page_errors": page_errors,
         "storage": storage,
-        "judge": "Four-AI Agreement Final Judge",
+        "judge": "Consensus + Best Historical Accuracy Judge",
         "settings": settings,
         "disclaimer": "Experimental statistical estimate only. Historical accuracy does not guarantee future outcomes; WinGo may be random.",
     }
