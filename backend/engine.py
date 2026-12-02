@@ -84,8 +84,9 @@ def _features(past_chronological, key):
 def _training_data(history, key):
     chronological = list(reversed(history[:HISTORY_LIMIT]))
     x_train, y_train = [], []
-    # Start after 20 results so all lag/rolling features have useful context.
-    for target_index in range(20, len(chronological)):
+    # Begin learning after 5 settled results. Early lag features are padded,
+    # while rolling windows naturally use whatever history is available.
+    for target_index in range(5, len(chronological)):
         x_train.append(_features(chronological[:target_index], key))
         y_train.append(str(chronological[target_index][key]))
     return chronological, np.asarray(x_train, dtype=float), np.asarray(y_train, dtype=str)
@@ -94,11 +95,14 @@ def _training_data(history, key):
 def _fit_predict(model_class, history, key, model_name, **kwargs):
     labels = LABELS[key]
     chronological, x_train, y_train = _training_data(history, key)
-    if len(chronological) < 45 or len(x_train) < 25 or len(set(y_train.tolist())) < 2:
+    distinct_labels = len(set(y_train.tolist()))
+    if len(chronological) < 8 or len(x_train) < 3 or distinct_labels < 2:
         return {
             "prediction": "INSUFFICIENT DATA", "scores": {},
             "sample_size": len(chronological), "training_samples": len(x_train),
-            "method": model_name + " (needs more settled history and label diversity)",
+            "distinct_training_labels": distinct_labels,
+            "training_stage": "collecting",
+            "method": model_name + " (starts after 8 settled results, 3 past-only samples and 2 observed labels)",
         }
     model = model_class(**kwargs)
     model.fit(x_train, y_train)
@@ -106,10 +110,17 @@ def _fit_predict(model_class, history, key, model_name, **kwargs):
     scores = {label: 0.0 for label in labels}
     for label, probability in zip(model.classes_, probabilities):
         scores[str(label)] = float(probability)
+    sample_count = len(chronological)
+    stage = ("early" if sample_count < 20 else
+             "growing" if sample_count < 50 else
+             "established" if sample_count < 200 else "mature")
     return {
         "prediction": max(labels, key=lambda label: scores[label]),
-        "scores": scores, "sample_size": len(chronological),
-        "training_samples": len(x_train), "method": model_name,
+        "scores": scores, "sample_size": sample_count,
+        "training_samples": len(x_train), "distinct_training_labels": distinct_labels,
+        "training_stage": stage,
+        "method": model_name + " · retrained from all available settled history (up to 500)",
+        "confidence_note": "Early-stage model; treat scores cautiously." if sample_count < 50 else "Chronological validation is still required; scores are not guarantees.",
     }
 
 
