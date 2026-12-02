@@ -96,13 +96,13 @@ def _fit_predict(model_class, history, key, model_name, **kwargs):
     labels = LABELS[key]
     chronological, x_train, y_train = _training_data(history, key)
     distinct_labels = len(set(y_train.tolist()))
-    if len(chronological) < 8 or len(x_train) < 3 or distinct_labels < 2:
+    if len(chronological) < 8 or len(x_train) < 3:
         return {
             "prediction": "INSUFFICIENT DATA", "scores": {},
             "sample_size": len(chronological), "training_samples": len(x_train),
             "distinct_training_labels": distinct_labels,
             "training_stage": "collecting",
-            "method": model_name + " (starts after 8 settled results, 3 past-only samples and 2 observed labels)",
+            "method": model_name + " (starts after 8 settled results and 3 past-only training samples)",
         }
     model = model_class(**kwargs)
     model.fit(x_train, y_train)
@@ -196,11 +196,11 @@ def model_direct_result(history, key):
 def _walk_forward(rows, key):
     chronological = list(reversed(rows[:HISTORY_LIMIT]))
     baseline = round(1 / len(LABELS[key]), 4)
-    if len(chronological) < 45:
-        return {"tested": 0, "baseline": baseline, "note": "Need at least 45 settled records."}
+    if len(chronological) < 8:
+        return {"tested": 0, "baseline": baseline, "note": "Collecting: walk-forward checks begin once 8 settled records are available."}
     hits = {"ai_1": 0, "ai_2": 0, "ai_3": 0, "ai_4": 0}
     # Last 20 outcomes are held out; each prediction sees only earlier results.
-    start_index = max(40, len(chronological) - 20)
+    start_index = max(8, len(chronological) - 20)
     for i in range(start_index, len(chronological)):
         past = list(reversed(chronological[:i]))
         actual = str(chronological[i][key])
