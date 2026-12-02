@@ -443,9 +443,12 @@ async def judge(payload: dict):
         rows, raw_records, page_errors, storage = await fetch_history()
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"History source unavailable: {type(exc).__name__}")
-    period = str(payload.get("period", ""))
-    if not rows or period != rows[0]["period"]:
-        raise HTTPException(status_code=409, detail="History changed; refresh estimates for the latest settled period.")
+    requested_period = str(payload.get("period", ""))
+    if not rows:
+        raise HTTPException(status_code=502, detail="No settled history is available for the judge.")
+    # Always judge the latest server snapshot. The browser's separate feed can
+    # cross a 30-second draw boundary between its request and this request.
+    period = str(rows[0]["period"])
     try:
         settings = read_admin_settings()
     except Exception:
