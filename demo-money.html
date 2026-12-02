@@ -29,7 +29,7 @@
 <div class="field"><label for="result">Round outcome</label><select id="result"><option value="loss">Loss / no return</option><option value="win">Win / return received</option><option value="other">Other / partial return</option></select></div>
 <div class="field"><label for="note">Note (optional)</label><input id="note" type="text" maxlength="80" placeholder="Example: Demo round 1"></div>
 </div>
-<div class="chips"><button type="button" data-stake="10">₹10</button><button type="button" data-stake="20">₹20</button><button type="button" data-stake="50">₹50</button><button type="button" data-stake="100">₹100</button></div>
+<div class="chips"><button type="button" data-stake="10">₹10 Demo</button><button type="button" data-stake="30">₹30 Demo</button></div><div class="stat" style="margin-top:10px"><span>Is round ka estimated demo P/L</span><b id="livePL">−₹10.00</b><span class="small">Return amount badalne par profit/loss yahin automatically calculate hoga.</span></div>
 <div class="buttons"><button class="primary" id="add">Save demo round</button><button id="resetForm">Reset fields</button></div>
 <p class="small">Net P/L = total return − demo amount. Example: ₹20 amount aur ₹0 return = ₹20 loss; ₹20 amount aur ₹35 return = ₹15 profit. Koi fixed payout ya winning probability assume nahi ki jaati.</p>
 </section>
@@ -49,6 +49,7 @@ const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
 function load(){try{const v=JSON.parse(localStorage.getItem(KEY)||'[]');rows=Array.isArray(v)?v.filter(x=>x&&Number.isFinite(+x.stake)&&Number.isFinite(+x.returned)).slice(0,500):[]}catch(e){rows=[]}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(rows.slice(0,500)))}catch(e){alert('Browser storage full ya unavailable hai. CSV export karke kuch purane records clear karein.')} }
 function dayKey(t){const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function updatePreview(){const stake=Number($('stake').value)||0,returned=Number($('returned').value)||0,net=returned-stake;const el=$('livePL');if(!el)return;el.textContent=(net>0?'+':'')+money(net);el.className=net>0?'green':net<0?'red':'gold';}
 function render(){
  const today=dayKey(Date.now()), todayRows=rows.filter(r=>dayKey(r.time)===today);
  const profit=rows.reduce((s,r)=>s+Math.max(0,r.net),0), loss=rows.reduce((s,r)=>s+Math.max(0,-r.net),0);
@@ -66,18 +67,19 @@ $('add').addEventListener('click',()=>{
  if(!Number.isFinite(returned)||returned<0||returned>1000000){alert('Valid demo return dalein (₹0 ya usse zyada).');return}
  const net=returned-stake, outcome=net>0?'Profit':net<0?'Loss':'Break-even';
  rows.unshift({time:Date.now(),stake,returned,net,outcome,note:$('note').value.trim()});rows=rows.slice(0,500);save();render();
- $('note').value='';$('returned').value='0';$('result').value='loss';
+ $('note').value='';$('returned').value='0';$('result').value='loss';updatePreview();
 });
-$('result').addEventListener('change',()=>{if($('result').value==='loss')$('returned').value='0';});
+$('result').addEventListener('change',()=>{if($('result').value==='loss')$('returned').value='0';updatePreview();});
+$('stake').addEventListener('input',updatePreview);$('returned').addEventListener('input',updatePreview);
 document.querySelectorAll('[data-stake]').forEach(b=>b.addEventListener('click',()=>{$('stake').value=b.dataset.stake;}));
-$('resetForm').addEventListener('click',()=>{$('stake').value='10';$('returned').value='0';$('result').value='loss';$('note').value='';});
+$('resetForm').addEventListener('click',()=>{$('stake').value='10';$('returned').value='0';$('result').value='loss';$('note').value='';updatePreview();});
 $('clear').addEventListener('click',()=>{if(confirm('Kya aap is browser ki saari demo history clear karna chahte hain?')){rows=[];save();render();}});
 $('export').addEventListener('click',()=>{
  const lines=[['time','demo_amount','demo_return','net_profit_loss','outcome','note'],...rows.map(r=>[new Date(r.time).toISOString(),r.stake,r.returned,r.net,r.outcome,r.note||''])];
  const csv=lines.map(a=>a.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
  const blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='wingo-demo-history.csv';a.click();URL.revokeObjectURL(url);
 });
-load();render();
+load();render();updatePreview();
 })();
 </script>
 </body></html>
