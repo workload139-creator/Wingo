@@ -70,55 +70,72 @@ def normalize(items):
 
 
 def database_history(fresh_rows):
-    """Merge settled results into shared Postgres history and retain only 500."""
-    if not DATABASE_URL:
-        return fresh_rows[:HISTORY_LIMIT], "not_configured"
-
-    with psycopg.connect(DATABASE_URL, connect_timeout=8, row_factory=dict_row) as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS wingo_results (
-                    period TEXT PRIMARY KEY,
-                    number INTEGER NOT NULL,
-                    color TEXT NOT NULL,
-                    size TEXT NOT NULL,
-                    draw_time TEXT,
-                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-                )
-            """)
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS wingo_admin_state (
-                    id INTEGER PRIMARY KEY CHECK (id = 1),
-                    cleared_through TEXT
-                )
-            """)
-            cur.execute("INSERT INTO wingo_admin_state (id, cleared_through) VALUES (1, NULL) ON CONFLICT (id) DO NOTHING")
-            cur.execute("SELECT cleared_through FROM wingo_admin_state WHERE id = 1")
-            cutoff = cur.fetchone()["cleared_through"]
-            if cutoff:
-                fresh_rows = [r for r in fresh_rows if period_sort_key(r) > period_sort_key({"period": cutoff})]
-            for row in fresh_rows:
+    """Persist shared settled results in a local SQLite database file (latest 500)."""
+    if DATABASE_URL:
+        with psycopg.connect(DATABASE_URL, connect_timeout=8, row_factory=dict_row) as conn:
+            with conn.cursor() as cur:
                 cur.execute("""
-                    INSERT INTO wingo_results (period, number, color, size, draw_time)
-                    VALUES (%s, %s, %s, %s, %s)
-                    ON CONFLICT (period) DO NOTHING
-                """, (
-                    row["period"], row["number"], row["color"],
-                    row["size"], str(row.get("draw_time") or ""),
-                ))
-            cur.execute("""
-                DELETE FROM wingo_results
-                WHERE period NOT IN (
-                    SELECT period FROM wingo_results
-                    ORDER BY period DESC LIMIT %s
-                )
-            """, (HISTORY_LIMIT,))
-            cur.execute("""
-                SELECT period, number, color, size, draw_time
-                FROM wingo_results ORDER BY period DESC LIMIT %s
-            """, (HISTORY_LIMIT,))
-            rows = [dict(row) for row in cur.fetchall()]
-    return rows, "postgres"
+                    CREATE TABLE IF NOT EXISTS wingo_results (
+                        period TEXT PRIMARY KEY, number INTEGER NOT NULL,
+                        color TEXT NOT NULL, size TEXT NOT NULL, draw_time TEXT,
+                        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                    )
+                """)
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS wingo_admin_state (
+                        id INTEGER PRIMARY KEY CHECK (id = 1), cleared_through TEXT
+                    )
+                """)
+                cur.execute("INSERT INTO wingo_admin_state (id, cleared_through) VALUES (1, NULL) ON CONFLICT (id) DO NOTHING")
+                cur.execute("SELECT cleared_through FROM wingo_admin_state WHERE id = 1")
+                cutoff = cur.fetchone()["cleared_through"]
+                if cutoff:
+                    fresh_rows = [r for r in fresh_rows if period_sort_key(r) > period_sort_key({"period": cutoff})]
+                for row in fresh_rows:
+                    cur.execute("""
+                        INSERT INTO wingo_results (period, number, color, size, draw_time)
+                        VALUES (%s, %s, %s, %s, %s) ON CONFLICT (period) DO NOTHING
+                    """, (row["period"], row["number"], row["color"], row["size"], str(row.get("draw_time") or "")))
+                cur.execute("DELETE FROM wingo_results WHERE period NOT IN (SELECT period FROM wingo_results ORDER BY period DESC LIMIT %s)", (HISTORY_LIMIT,))
+                cur.execute("SELECT period, number, color, size, draw_time FROM wingo_results ORDER BY period DESC LIMIT %s", (HISTORY_LIMIT,))
+                return [dict(row) for row in cur.fetchall()], "postgres"
+
+    import sqlite3
+    db_path = os.getenv("WINGO_DB_PATH", os.path.join(os.path.dirname(__file__), "data", "wingo.db"))
+    os.makedirs(os.path.dirname(db_path) or ".", exist_ok=True)
+    with sqlite3.connect(db_path, timeout=15) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS wingo_results (
+                period TEXT PRIMARY KEY, number INTEGER NOT NULL,
+                color TEXT NOT NULL, size TEXT NOT NULL, draw_time TEXT,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS wingo_admin_state (
+                id INTEGER PRIMARY KEY CHECK (id = 1), cleared_through TEXT
+            )
+        """)
+        conn.execute("INSERT OR IGNORE INTO wingo_admin_state (id, cleared_through) VALUES (1, NULL)")
+        cutoff_row = conn.execute("SELECT cleared_through FROM wingo_admin_state WHERE id = 1").fetchone()
+        cutoff = cutoff_row["cleared_through"] if cutoff_row else None
+        if cutoff:
+            fresh_rows = [r for r in fresh_rows if period_sort_key(r) > period_sort_key({"period": cutoff})]
+        for row in fresh_rows:
+            conn.execute("""
+                INSERT OR IGNORE INTO wingo_results (period, number, color, size, draw_time)
+                VALUES (?, ?, ?, ?, ?)
+            """, (row["period"], row["number"], row["color"], row["size"], str(row.get("draw_time") or "")))
+        conn.execute("""
+            DELETE FROM wingo_results
+            WHERE period NOT IN (SELECT period FROM wingo_results ORDER BY period DESC LIMIT ?)
+        """, (HISTORY_LIMIT,))
+        rows = [dict(row) for row in conn.execute(
+            "SELECT period, number, color, size, draw_time FROM wingo_results ORDER BY period DESC LIMIT ?",
+            (HISTORY_LIMIT,)
+        ).fetchall()]
+    return rows, "sqlite_file"
 
 
 async def fetch_history():
