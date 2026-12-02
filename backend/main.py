@@ -18,7 +18,7 @@ HISTORY_URL = os.getenv(
 )
 PAGE_SIZE = min(100, max(1, int(os.getenv("WINGO_HISTORY_PAGE_SIZE", "100"))))
 MAX_PAGES = min(5, max(1, int(os.getenv("WINGO_HISTORY_MAX_PAGES", "5"))))
-HISTORY_LIMIT = 500
+HISTORY_LIMIT = None  # Full archive is retained; the dashboard may display a recent slice.
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 ADMIN_PASSWORD = os.getenv("WINGO_ADMIN_PASSWORD", "").strip()
 
@@ -30,7 +30,7 @@ _ANALYSIS_CACHE_LOCK = asyncio.Lock()
 
 async def cached_analysis(rows):
     # Reuse one costly model run across dashboard, judge and admin requests.
-    key = tuple((str(r.get("period")), int(r.get("number", -1))) for r in rows[:HISTORY_LIMIT])
+    key = tuple((str(r.get("period")), int(r.get("number", -1))) for r in rows)
     if _ANALYSIS_CACHE["key"] == key and _ANALYSIS_CACHE["value"] is not None:
         return _ANALYSIS_CACHE["value"]
     async with _ANALYSIS_CACHE_LOCK:
@@ -122,8 +122,7 @@ def database_history(fresh_rows):
                         INSERT INTO wingo_results (period, number, color, size, draw_time)
                         VALUES (%s, %s, %s, %s, %s) ON CONFLICT (period) DO NOTHING
                     """, (row["period"], row["number"], row["color"], row["size"], str(row.get("draw_time") or "")))
-                cur.execute("DELETE FROM wingo_results WHERE period NOT IN (SELECT period FROM wingo_results ORDER BY period DESC LIMIT %s)", (HISTORY_LIMIT,))
-                cur.execute("SELECT period, number, color, size, draw_time FROM wingo_results ORDER BY period DESC LIMIT %s", (HISTORY_LIMIT,))
+                cur.execute("SELECT period, number, color, size, draw_time FROM wingo_results ORDER BY period DESC")
                 return [dict(row) for row in cur.fetchall()], "postgres"
 
     import sqlite3
@@ -153,13 +152,8 @@ def database_history(fresh_rows):
                 INSERT OR IGNORE INTO wingo_results (period, number, color, size, draw_time)
                 VALUES (?, ?, ?, ?, ?)
             """, (row["period"], row["number"], row["color"], row["size"], str(row.get("draw_time") or "")))
-        conn.execute("""
-            DELETE FROM wingo_results
-            WHERE period NOT IN (SELECT period FROM wingo_results ORDER BY period DESC LIMIT ?)
-        """, (HISTORY_LIMIT,))
         rows = [dict(row) for row in conn.execute(
-            "SELECT period, number, color, size, draw_time FROM wingo_results ORDER BY period DESC LIMIT ?",
-            (HISTORY_LIMIT,)
+            "SELECT period, number, color, size, draw_time FROM wingo_results ORDER BY period DESC"
         ).fetchall()]
     return rows, "sqlite_file"
 
@@ -430,7 +424,7 @@ def health():
         "status": "ok",
         "service": "wingo-python-analysis",
         "storage": "postgres" if DATABASE_URL else "sqlite_file",
-        "history_limit": HISTORY_LIMIT,
+        "history_limit": None,\n        "training_history": "all archived settled results", 
         "time": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -454,7 +448,7 @@ async def analysis():
         "page_errors": page_errors,
         "storage": storage,
         "history_limit": HISTORY_LIMIT,
-        "history": rows,
+        "history": rows[:500],
         **result,
     }
 
