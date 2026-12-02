@@ -25,6 +25,25 @@ ADMIN_PASSWORD = os.getenv("WINGO_ADMIN_PASSWORD", "").strip()
 HISTORY_CACHE_TTL = 12.0
 _HISTORY_CACHE = {"at": 0.0, "value": None}
 _HISTORY_CACHE_LOCK = asyncio.Lock()
+_ANALYSIS_CACHE = {"key": None, "value": None}
+_ANALYSIS_CACHE_LOCK = asyncio.Lock()
+
+async def cached_analysis(rows):
+    # Reuse one costly model run across dashboard, judge and admin requests.
+    key = tuple((str(r.get("period")), int(r.get("number", -1))) for r in rows[:HISTORY_LIMIT])
+    if _ANALYSIS_CACHE["key"] == key and _ANALYSIS_CACHE["value"] is not None:
+        return _ANALYSIS_CACHE["value"]
+    async with _ANALYSIS_CACHE_LOCK:
+        if _ANALYSIS_CACHE["key"] == key and _ANALYSIS_CACHE["value"] is not None:
+            return _ANALYSIS_CACHE["value"]
+        value = await asyncio.to_thread(analyze, rows)
+        _ANALYSIS_CACHE["key"] = key
+        _ANALYSIS_CACHE["value"] = value
+        return value
+
+def invalidate_analysis_cache():
+    _ANALYSIS_CACHE["key"] = None
+    _ANALYSIS_CACHE["value"] = None
 
 app = FastAPI(title="Wingo Python Analysis API", version="1.2.0")
 app.add_middleware(
@@ -375,6 +394,8 @@ def admin_edit_result(period: str, payload: dict, _: bool = Depends(require_admi
             changed = cur.rowcount
     if changed == 0:
         raise HTTPException(status_code=404, detail="Period not found in shared history.")
+    invalidate_analysis_cache()
+    _HISTORY_CACHE["value"] = None
     return {"updated": True, "period": period, **result}
 
 @app.delete("/api/admin/history")
@@ -399,6 +420,8 @@ def admin_clear_history(_: bool = Depends(require_admin)):
             cutoff = latest[0] if latest else None
             conn.execute("DELETE FROM wingo_results")
             conn.execute("UPDATE wingo_admin_state SET cleared_through=? WHERE id=1", (cutoff,))
+    invalidate_analysis_cache()
+    _HISTORY_CACHE["value"] = None
     return {"cleared": True, "cleared_through": cutoff, "message": "History cleared. Newer rounds will be collected automatically."}
 
 @app.get("/health")
@@ -420,7 +443,7 @@ async def analysis():
         raise
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Public history source unavailable: {type(exc).__name__}")
-    result = analyze(rows)
+    result = await cached_analysis(rows)
     return {
         "latest_period": rows[0]["period"],
         "latest_result": rows[0],
@@ -453,7 +476,7 @@ async def judge(payload: dict):
         settings = read_admin_settings()
     except Exception:
         settings = dict(DEFAULT_SETTINGS)
-    result = analyze(rows)
+    result = await cached_analysis(rows)
     final = {}
     model_names = ("ai_1", "ai_2", "ai_3", "ai_4")
     labels_by_key = {
