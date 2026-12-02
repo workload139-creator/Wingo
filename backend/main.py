@@ -56,8 +56,11 @@ def normalize(items):
     for item in items:
         if not isinstance(item, dict):
             continue
-        raw = item.get("number", item.get("result", item.get("openNumber", item.get("winNumber"))))
-        digits = "".join(ch for ch in str(raw or "") if ch.isdigit())
+        raw = item.get("number")
+        if raw is None:
+            raw = item.get("result", item.get("openNumber", item.get("winNumber", item.get("openCode"))))
+        # Do not use "raw or ''": numeric zero is a valid WinGo result.
+        digits = "".join(ch for ch in str(raw if raw is not None else "") if ch.isdigit())
         period = str(item.get("issueNumber", item.get("period", item.get("issue", item.get("roundId", "")))))
         if not digits or not period or period in seen:
             continue
@@ -157,13 +160,31 @@ async def fetch_history():
         timeout = httpx.Timeout(10.0, connect=5.0)
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
             async def fetch_page(page):
-                response = await client.get(
-                    HISTORY_URL,
-                    params={"pageNo": page, "pageSize": PAGE_SIZE},
-                    headers={"User-Agent": "Mozilla/5.0 WingoResearchDashboard/1.2"},
-                )
-                response.raise_for_status()
-                return unwrap(response.json())
+                last_error = None
+                for attempt in range(3):
+                    try:
+                        response = await client.get(
+                            HISTORY_URL,
+                            params={"pageNo": page, "pageSize": PAGE_SIZE, "_": int(time.time() * 1000)},
+                            headers={
+                                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36",
+                                "Accept": "application/json, text/plain, */*",
+                                "Referer": "https://draw.ar-lottery01.com/",
+                                "Origin": "https://draw.ar-lottery01.com",
+                            },
+                        )
+                        response.raise_for_status()
+                        payload = response.json()
+                        records = unwrap(payload)
+                        if records:
+                            return records
+                        # Empty payloads can be transient or a changed wrapper.
+                        last_error = ValueError("empty or unrecognized history response")
+                    except Exception as exc:
+                        last_error = exc
+                    if attempt < 2:
+                        await asyncio.sleep(0.4 * (attempt + 1))
+                raise last_error or ValueError("history page returned no records")
 
             pages = await asyncio.gather(
                 *(fetch_page(page) for page in range(1, MAX_PAGES + 1)),
