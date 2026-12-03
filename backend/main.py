@@ -213,6 +213,11 @@ async def fetch_history():
     fresh_rows = normalize(items)[:HISTORY_LIMIT]
     try:
         rows, storage = database_history(fresh_rows)
+        # Keep the database/API analysis window bounded. The full query result
+        # can grow over time; walk-forward ML on an unbounded archive stalls
+        # every admin and public dashboard request. Latest 500 is the shared
+        # product contract and is sufficient for the current model features.
+        rows = rows[:500]
     except Exception as exc:
         raise HTTPException(
             status_code=503,
