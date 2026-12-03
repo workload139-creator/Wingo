@@ -425,7 +425,8 @@ def health():
         "status": "ok",
         "service": "wingo-python-analysis",
         "storage": "postgres" if DATABASE_URL else "sqlite_file",
-        "history_limit": None,\n        "training_history": "all archived settled results", 
+        "history_limit": None,
+        "training_history": "all archived settled results",
         "time": datetime.now(timezone.utc).isoformat(),
     }
 
