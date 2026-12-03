@@ -149,7 +149,7 @@ let refreshInFlight=false;async function refresh(){
   $('status').innerHTML='<i class="dot"></i>Loading shared Python history…';
   let got=[],feedMessage='';
   try{
-   const response=await fetch(PYTHON_API+'/api/analysis?_='+Date.now(),{cache:'no-store'});
+   const response=await fetchWithTimeout(PYTHON_API+'/api/analysis?_='+Date.now(),{cache:'no-store'},25000);
    if(!response.ok)throw Error('Python API HTTP '+response.status);
    const data=await response.json();
    if(!Array.isArray(data.history)||!data.history.length)throw Error('Python API returned no settled history');
