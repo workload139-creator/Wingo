@@ -52,7 +52,7 @@ function pyPct(hits,total){return total?Math.round(hits/total*100)+'% ('+hits+'/
 async function refreshPythonEngine(){
  try{
   pyText('pyStatus','Loading Python models…');
-  const response=await fetch(PYTHON_API+'/api/analysis?_='+Date.now(),{cache:'no-store'});
+  const response=await fetchWithTimeout(PYTHON_API+'/api/analysis?_='+Date.now(),{cache:'no-store'},25000);
   if(!response.ok)throw new Error('API HTTP '+response.status);
   const data=await response.json();const models=data.models||{};
   pyText('pyStatus','Python engine connected');
@@ -142,6 +142,7 @@ $('agent').textContent='Colour '+bc.pick.label+' · Number '+bn.pick.label+' · 
  const same=[ac.pick.label===bc.pick.label,an.pick.label===bn.pick.label,as.pick.label===bs.pick.label];$('consensus').innerHTML='Target period (estimated): <b>'+period+'</b><br>Assessment vs Agent: Colour '+(same[0]?'Agree':'Disagree')+' · Number '+(same[1]?'Agree':'Disagree')+' · Big/Small '+(same[2]?'Agree':'Disagree')+'. AI-3 Judge is the only final decision.';
 settleAccuracy();const saved=JSON.parse(localStorage.getItem(key)||'[]');const checked=saved.filter(p=>p.actual&&p.correct).sort((a,b)=>String(b.period).localeCompare(String(a.period))).slice(0,10);const checkStatus=v=>v===true?'<span class="good">CORRECT</span>':v===false?'<span class="bad">WRONG</span>':'<span class="muted">NOT RECORDED</span>';const checkValue=(guess,actual)=>String(guess??'—')+' → '+String(actual??'—');$('latestChecks').innerHTML=checked.length?checked.flatMap(p=>[{name:p.source==='AI-3 Judge'?'AI-3 Final Judge':'AI Assessment',color:p.color,number:p.number,size:p.size,correct:p.correct},{name:'AI Agent',color:p.agentColor,number:p.agentNumber,size:p.agentSize,correct:p.agentCorrect||{}}].map(m=>'<tr><td>'+p.period+'</td><td><b>'+m.name+'</b></td><td>'+checkValue(m.color,p.actual.color)+'</td><td>'+checkStatus(m.correct.color)+'</td><td>'+checkValue(m.number,p.actual.number)+'</td><td>'+checkStatus(m.correct.number)+'</td><td>'+checkValue(m.size,p.actual.size)+'</td><td>'+checkStatus(m.correct.size)+'</td></tr>')).join(''):'<tr><td colspan="8" class="muted">No settled forecast checks yet. Keep this dashboard open so forecasts can be saved and checked against incoming results.</td></tr>';const nextRows=Array.from({length:1},(_,i)=>({horizon:i+1,period:nextPeriod(latest.period,i+1)})).map(q=>({...q,...(saved.find(p=>p.period===q.period)||{})}));$('next10').innerHTML=nextRows.map(p=>{const a=p.actual;const status=a?(p.correct.color&&p.correct.number&&p.correct.size?'All 3 correct':('C '+(p.correct.color?'✓':'✗')+' · N '+(p.correct.number?'✓':'✗')+' · S '+(p.correct.size?'✓':'✗'))):'Pending';return '<tr><td><b>#'+p.horizon+'</b><br><span class=\"small\">'+p.period+'</span></td><td>'+(p.color||'—')+' / '+(p.number??'—')+' / '+(p.size||'—')+'</td><td>'+(p.agentColor||'—')+' / '+(p.agentNumber??'—')+' / '+(p.agentSize||'—')+'</td><td>'+(a?(a.color+' / '+a.number+' / '+a.size):'Waiting')+'</td><td>'+status+'</td></tr>'}).join('');const receivedMap=JSON.parse(localStorage.getItem(receivedKey)||'{}');$('history').innerHTML=rows.slice(0,30).map(r=>'<tr><td>'+r.period+'</td><td><b>'+r.number+'</b></td><td>'+r.color+'</td><td>'+r.size+'</td><td>'+(r.time?formatResultTime(r.time):'Source did not provide time')+'</td><td>'+(receivedMap[r.period]?new Date(receivedMap[r.period]).toLocaleTimeString():'Not recorded yet')+'</td></tr>').join('');$('accuracy').textContent=accuracy();
 }
+function fetchWithTimeout(url,options={},ms=20000){const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),ms);return fetch(url,{...options,signal:controller.signal}).finally(()=>clearTimeout(timer));}
 let refreshInFlight=false;async function refresh(){
  if(refreshInFlight)return;refreshInFlight=true;
  try{
@@ -155,7 +156,7 @@ let refreshInFlight=false;async function refresh(){
    got=data.history.map(r=>({period:String(r.period),number:Number(r.number),color:String(r.color),size:String(r.size),time:r.draw_time??null}));
    feedMessage='Shared Python database · '+(data.storage||'history storage')+' · '+(data.records_used||got.length)+' records';
   }catch(apiError){
-   const response=await fetch(API+'&_='+Date.now(),{cache:'no-store'});
+   const response=await fetchWithTimeout(API+'&_='+Date.now(),{cache:'no-store'},12000);
    if(!response.ok)throw Error('Python API unavailable ('+apiError.message+') and public fallback HTTP '+response.status);
    const payload=await response.json();got=normalize(unwrap(payload));
    feedMessage='Fallback public feed · Python API unavailable: '+apiError.message;
@@ -171,7 +172,7 @@ let refreshInFlight=false;async function refresh(){
   render();
  }catch(e){
   $('status').innerHTML='<i class="dot" style="background:var(--red)"></i>History source unavailable';
-  $('sourceB').textContent='Connection failed: '+e.message+'. No sample data will be invented.';
+  $('sourceB').textContent='Connection failed: '+(e.name==='AbortError'?'request timed out':e.message)+'. Python API and public fallback did not return usable history. Check backend source/database connection; no sample data will be invented.';$('predictionTargetPeriod').textContent='—';$('predictionLatestPeriod').textContent='—';$('predictionStatusMessage').textContent='History connection failed. No current prediction can be verified.';$('predictionLiveBadge').textContent='DATA OFFLINE';$('predictionLiveBadge').className='live-badge stale';$('judgeStatus').textContent='History unavailable · prediction paused';$('finalColor').textContent=$('finalNumber').textContent=$('finalSize').textContent='DATA OFFLINE';
  }finally{refreshInFlight=false}
 }
 function start(){if(timer)clearInterval(timer);timer=setInterval(()=>{if(!paused)refresh()},historyRefreshSeconds*1000)}$('refresh').onclick=()=>{if(adminMode)refresh()};$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume auto refresh':'Pause auto refresh'};$('clear').onclick=()=>{if(confirm('Clear locally saved prediction accuracy log?')){localStorage.removeItem(key);$('accuracy').textContent='—'}};refresh();start();applyAdminAccessAndSettings();
