@@ -22,7 +22,7 @@ HISTORY_LIMIT = None  # Full archive is retained; the dashboard may display a re
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 ADMIN_PASSWORD = os.getenv("WINGO_ADMIN_PASSWORD", "").strip()
 
-HISTORY_CACHE_TTL = 12.0
+HISTORY_CACHE_TTL = 3.0
 _HISTORY_CACHE = {"at": 0.0, "value": None}
 _HISTORY_CACHE_LOCK = asyncio.Lock()
 _ANALYSIS_CACHE = {"key": None, "value": None}
