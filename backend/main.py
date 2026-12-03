@@ -90,7 +90,7 @@ def normalize(items):
         result.append({
             "period": period,
             **classify(number),
-            "draw_time": item.get("drawTime", item.get("createTime", item.get("time"))),
+            "draw_time": next((item.get(k) for k in ("drawTime", "draw_time", "resultTime", "settleTime", "openTime", "createTime", "createdAt", "timestamp", "time") if item.get(k) not in (None, "")), None),
         })
     return sorted(result, key=period_sort_key, reverse=True)
 
@@ -120,7 +120,7 @@ def database_history(fresh_rows):
                 for row in fresh_rows:
                     cur.execute("""
                         INSERT INTO wingo_results (period, number, color, size, draw_time)
-                        VALUES (%s, %s, %s, %s, %s) ON CONFLICT (period) DO NOTHING
+                        VALUES (%s, %s, %s, %s, %s) ON CONFLICT (period) DO UPDATE SET draw_time = CASE WHEN COALESCE(wingo_results.draw_time, '') = '' THEN EXCLUDED.draw_time ELSE wingo_results.draw_time END
                     """, (row["period"], row["number"], row["color"], row["size"], str(row.get("draw_time") or "")))
                 cur.execute("SELECT period, number, color, size, draw_time FROM wingo_results ORDER BY period DESC")
                 return [dict(row) for row in cur.fetchall()], "postgres"
@@ -151,6 +151,7 @@ def database_history(fresh_rows):
             conn.execute("""
                 INSERT OR IGNORE INTO wingo_results (period, number, color, size, draw_time)
                 VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(period) DO UPDATE SET draw_time = CASE WHEN COALESCE(wingo_results.draw_time, '') = '' THEN excluded.draw_time ELSE wingo_results.draw_time END
             """, (row["period"], row["number"], row["color"], row["size"], str(row.get("draw_time") or "")))
         rows = [dict(row) for row in conn.execute(
             "SELECT period, number, color, size, draw_time FROM wingo_results ORDER BY period DESC"
