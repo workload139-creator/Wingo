@@ -30,7 +30,7 @@ async function applyAdminAccessAndSettings(){
  const token=sessionStorage.getItem('wingo_admin_token')||'';
  if(token){try{const check=await fetch(PYTHON_API+'/api/admin/status',{headers:{Authorization:'Bearer '+token},cache:'no-store'});adminMode=check.ok}catch(e){adminMode=false}}
  if(adminMode){$('pyRefresh').style.display='inline-block';$('refresh').style.display='inline-block'}
- try{const r=await fetch(PYTHON_API+'/api/settings?_='+Date.now(),{cache:'no-store'});if(r.ok){const x=await r.json();pyRefreshSeconds=Math.max(15,Math.min(300,Number(x.python_refresh_seconds)||30));historyRefreshSeconds=1; // Poll every second so a new settled period is detected as early as the source allows.}}catch(e){}
+ try{const r=await fetch(PYTHON_API+'/api/settings?_='+Date.now(),{cache:'no-store'});if(r.ok){const x=await r.json();pyRefreshSeconds=Math.max(15,Math.min(300,Number(x.python_refresh_seconds)||30));historyRefreshSeconds=1;}}catch(e){}
  if(pyTimer)clearInterval(pyTimer);pyTimer=setInterval(()=>{if(!paused)refreshPythonEngine()},pyRefreshSeconds*1000);
  if(timer)clearInterval(timer);timer=setInterval(()=>{if(!paused)refresh()},historyRefreshSeconds*1000);
 }
