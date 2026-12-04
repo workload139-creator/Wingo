@@ -5,9 +5,9 @@
 </style></head><body><main class="wrap">
 <header class="top"><div><div class="brand">WINGO <span>INTELLIGENCE</span></div><div class="sub">30 SECOND · LIVE HISTORY · EXPERIMENTAL ANALYSIS</div><div class="sub"><a href="accuracy.html">Open separate Accuracy Report →</a> · <a href="python.html">Python AI Engine →</a> · <a href="admin.html">Admin Panel →</a></div></div><div class="status" id="status"><i class="dot"></i>Connecting to result source…</div></header>
 <section class="section card" id="finalJudge"><div class="top"><div><h2>⚖️ AI-3 Python Judge · FINAL PREDICTION</h2><p class="small">Four independent AI models · historical accuracy + majority cross-check</p></div><span class="tag" id="judgeStatus">Waiting for both AIs…</span></div><div class="grid judge-grid"><article class="panel judge-card color-card is-blocked"><h2>🎨 FINAL COLOUR</h2><div class="pred" id="finalColor">—</div><p class="small" id="finalColorWhy">Judge pending</p></article><article class="panel judge-card number-card is-blocked"><h2>🔢 FINAL NUMBER</h2><div class="pred" id="finalNumber">—</div><p class="small" id="finalNumberWhy">Judge pending</p></article><article class="panel judge-card size-card is-blocked"><h2>⚡ FINAL BIG / SMALL</h2><div class="pred" id="finalSize">—</div><p class="small" id="finalSizeWhy">Judge pending</p></article></div><div class="prediction-status" id="predictionStatus">
-<div class="prediction-status-head"><b>🎯 CURRENT PREDICTION TARGET</b><span class="live-badge" id="predictionLiveBadge">CHECKING…</span></div>
-<div class="target-period" id="predictionTargetPeriod">—</div>
-<div class="small">Target Period Number · अगला आने वाला राउंड</div>
+<div class="prediction-status-head"><b>🔮 AANE WALA PREDICTION · UPCOMING ROUND</b><span class="live-badge" id="predictionLiveBadge">CHECKING…</span></div>
+<div class="target-period" id="predictionTargetPeriod">TARGET PERIOD NO. —</div>
+<div class="small">यह आने वाले राउंड की prediction है, actual result नहीं। Target period number से round पहचानें; same result दोबारा भी आ सकता है।</div>
 <div class="prediction-meta-grid">
 <div><span>Latest settled period</span><b id="predictionLatestPeriod">—</b></div>
 <div><span>Expected result time</span><b id="predictionExpectedTime">—</b></div>
@@ -123,7 +123,7 @@ const validationRow=(name,v)=>'<tr><td>'+name+'</td><td>'+v.n+'</td><td>'+ (v.n?
 $('validationRows').innerHTML=validationRow('Colour',vc)+validationRow('Number',vn)+validationRow('Big / Small',vs);
 $('validationNote').textContent='Walk-forward test results select the preferred model only when sample size and baseline allow; otherwise both AI estimates remain visible as experimental guesses. Current data: '+rows.length+' records; no real machine-learning training or guaranteed edge.';
  const nextPeriod=base=>/^[0-9]+$/.test(base)?(BigInt(base)+BigInt(1)).toString():'NEXT-'+base;const period=nextPeriod(latest.period);const expectedAt=estimateNextRoundTime(rows);const stale=lastPeriodChangedAt!==null&&Date.now()-lastPeriodChangedAt>45000;if(stale){$('status').innerHTML='<i class="dot" style="background:var(--gold)"></i>History feed delayed · waiting for a new period';$('judgeStatus').textContent='Waiting for fresh result';$('finalColor').textContent=$('finalNumber').textContent=$('finalSize').textContent='WAITING FOR FRESH DATA';$('finalColorWhy').textContent=$('finalNumberWhy').textContent=$('finalSizeWhy').textContent='Latest period has not changed for over 45 seconds. No new prediction will be issued from this stale snapshot.';}
-$('predictionTargetPeriod').textContent='TARGET '+period+' · '+expectedAt.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+$('predictionTargetPeriod').textContent='TARGET PERIOD NO. '+period+' · '+expectedAt.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit'});
 $('predictionLatestPeriod').textContent=latest.period;
 $('predictionExpectedTime').textContent=expectedAt.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit'})+' (estimated)';
 $('predictionGeneratedAt').textContent=lastJudgedPeriod===latest.period&&lastPredictionIssuedAt?lastPredictionIssuedAt.toLocaleTimeString():(judgeInFlight?'Generating…':'Waiting for AI');
