@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="hi"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090d18"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>WinGo 60 Second AI Panel · Wingo Intelligence</title>
+<style>
+:root{color-scheme:dark;--bg:#090d18;--panel:#111a2b;--line:#25344c;--muted:#92a3bc;--text:#eef4ff;--cyan:#39d7ef;--green:#35d39a;--gold:#ffc66d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -20%,#1b3151,transparent 42%),var(--bg);color:var(--text);font:15px system-ui,sans-serif}
+.wrap{max-width:1000px;margin:auto;padding:14px}.top,.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.brand{font-size:22px;font-weight:900}.brand span{color:var(--cyan)}.muted,.small{color:var(--muted);font-size:12px;line-height:1.55}
+.card{margin-top:13px;padding:15px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,#131f33,#0e1625)}
+button,.btn{display:inline-block;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#087f98;color:white;text-decoration:none;font-weight:800}
+.status{border:1px solid var(--line);border-radius:20px;padding:7px 10px;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.metric{background:#0b1422;border:1px solid var(--line);border-radius:12px;padding:13px;min-width:0}
+.metric b{display:block;font-size:23px;margin:6px 0;overflow-wrap:anywhere}.cyan{color:var(--cyan)}
+.target{font:900 clamp(20px,4vw,27px) ui-monospace,monospace;color:var(--cyan);overflow-wrap:anywhere;margin:8px 0}
+.timer{font-size:38px;font-weight:900;color:var(--gold);font-variant-numeric:tabular-nums}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px;min-width:500px}td,th{text-align:left;padding:9px 7px;border-bottom:1px solid var(--line)}th{color:var(--muted)}
+.notice{border-left:3px solid var(--gold);padding:10px 12px;background:#2a2113;color:#ffdc9b;border-radius:0 10px 10px 0;font-size:12px;line-height:1.6}
+@media(max-width:650px){.grid{grid-template-columns:1fr}.wrap{padding:11px}.card{padding:12px}}
+</style></head><body><main class="wrap">
+<header class="top"><div><div class="brand">WINGO <span>60 SECOND AI</span></div><div class="muted">60 SECOND · LIVE HISTORY · EXPERIMENTAL ANALYSIS</div></div><span class="status" id="status">Connecting to history…</span></header>
+<section class="card"><div class="row"><div><h2 style="margin:0 0 5px">60 Second WinGo Panel</h2><div class="small">Yeh 60-second interval ke settled results ka analysis karta hai.</div></div><div><div class="small">Local round timer</div><div class="timer" id="timer">60</div></div></div><p class="small">Timer sirf local countdown hai; official game timer se sync hone ki guarantee nahi hai.</p></section>
+<section class="card"><div class="row"><div><h2 style="margin:0">Next-round research</h2><div class="small">Latest settled result ke baad agle period ka experimental analysis</div></div><button id="refresh">Refresh</button></div><div class="target" id="period">TARGET PERIOD —</div><div class="grid">
+<div class="metric"><span class="muted">Colour · AI research</span><b id="colour" class="cyan">Waiting…</b><span class="small" id="colourInfo">—</span></div>
+<div class="metric"><span class="muted">Number · AI research</span><b id="number" class="cyan">Waiting…</b><span class="small" id="numberInfo">—</span></div>
+<div class="metric"><span class="muted">Big / Small · AI research</span><b id="size" class="cyan">Waiting…</b><span class="small" id="sizeInfo">—</span></div>
+</div><p class="small" id="latest">Latest settled period: —</p></section>
+<section class="card"><div class="row"><h2 style="margin:0">Recent 60-second settled history</h2><span class="small" id="count">—</span></div><div class="scroll"><table><thead><tr><th>Period</th><th>Number</th><th>Colour</th><th>Big / Small</th></tr></thead><tbody id="history"><tr><td colspan="4">Loading…</td></tr></tbody></table></div></section>
+<section class="card"><div class="notice">Important: AI estimates are experimental, not guaranteed. This panel does not read the live game screen, bets, deposits, withdrawals, or other players' money. Confirm period and result in the game. If historical evidence is weak, it shows NO CLEAR SIGNAL. Random outcomes cannot be reliably predicted.</div><p class="small" style="margin-bottom:0"><a href="index.html">← Main Wingo Intelligence</a> · <a href="dhaniwin-panel.html">30-second game panel</a> · <a href="admin.html">Admin Panel</a> · <a href="python.html">Python AI Engine</a></p></section>
+</main><script>
+const API='https://wingo-python-api.onrender.com', $=id=>document.getElementById(id);let seconds=60;
+function esc(v){return String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function pick(m){return m?.combined||'NO CLEAR SIGNAL'}
+function detail(m){const w=m?.walk_forward||{};return (w.tested??0)+' walk-forward tests · baseline '+(Number.isFinite(Number(w.baseline))?Math.round(Number(w.baseline)*100)+'%':'—')}
+function tick(){seconds=seconds<=1?60:seconds-1;$('timer').textContent=seconds}
+async function load(){ $('status').textContent='Fetching 60s history…';try{
+ const r=await fetch(API+'/api/analysis?interval=60s&_='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error('API HTTP '+r.status);
+ const d=await r.json();if(!Array.isArray(d.history)||!d.history.length)throw Error('No 60-second settled history returned');
+ const next=/^\\d+$/.test(String(d.latest_period))?(BigInt(d.latest_period)+1n).toString():'NEXT';
+ $('period').textContent='TARGET PERIOD · '+next;
+ const models=d.models||{};for(const [k,id] of [['color','colour'],['number','number'],['size','size']]){$(id).textContent=pick(models[k]);$(id+'Info').textContent=detail(models[k]);}
+ $('latest').textContent='Latest settled period: '+d.latest_period+' · API received: '+new Date(d.received_at).toLocaleTimeString();
+ const rows=d.history.slice(0,30);$('count').textContent=(d.records_used||rows.length)+' records used · latest 30 shown';
+ $('history').innerHTML=rows.map(x=>'<tr><td>'+esc(x.period)+'</td><td>'+esc(x.number)+'</td><td>'+esc(x.color)+'</td><td>'+esc(x.size)+'</td></tr>').join('');
+ $('status').textContent='60s history connected · updated '+new Date().toLocaleTimeString();
+ }catch(e){$('status').textContent='60s history unavailable';$('period').textContent='NO VERIFIED CURRENT PERIOD';for(const id of ['colour','number','size'])$(id).textContent='DATA UNAVAILABLE';$('history').innerHTML='<tr><td colspan="4">'+esc(e.message)+'</td></tr>';}}
+$('refresh').onclick=load;load();setInterval(load,60000);setInterval(tick,1000);
+</script></body></html>
