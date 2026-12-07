@@ -5,6 +5,7 @@
 </style></head><body><main class="wrap">
 <header class="top"><div><div class="brand">WINGO <span>1-MINUTE BIG / SMALL AI</span></div><div class="muted">1-minute live history · 3 model comparison · walk-forward checks</div></div><div><a href="index.html">← Main dashboard</a></div></header>
 <section class="panel hero"><div class="muted">1-MINUTE ROUND · EXPERIMENTAL RESULT</div><div class="target" id="period">Target period: loading…</div><div class="pick blocked" id="final">Checking models…</div><div id="reason" class="small">Loading settled history from Python engine.</div><p class="small warn">No prediction can guarantee the next result. If evidence is weak or models disagree, this page deliberately shows NO CLEAR SIGNAL.</p></section>
+<section class="panel"><h3>6-round tracking · एक सही संकेत मिलने तक</h3><div class="cards"><div class="metric"><span class="muted">इस cycle में प्रयास</span><b id="cycleAttempts">0 / 6</b></div><div class="metric"><span class="muted">सही संकेत</span><b id="cycleHits">0</b></div><div class="metric"><span class="muted">स्थिति</span><b id="cycleStatus">शुरू नहीं</b></div></div><p class="small" id="cycleLog">हर नए settled 1-minute result पर अगला eligible संकेत दर्ज होगा। यह tracker इसी browser में सुरक्षित रहेगा। छह प्रयासों में सही होना guaranteed नहीं है।</p></section>
 <section class="panel"><h3>Model comparison</h3><div class="cards"><div class="metric"><span class="muted">AI 1 · Assessment</span><b id="a1">—</b><div class="small" id="a1score">—</div></div><div class="metric"><span class="muted">AI 2 · Random Forest</span><b id="a2">—</b><div class="small" id="a2score">—</div></div><div class="metric"><span class="muted">AI 3 · Extra Trees</span><b id="a3">—</b><div class="small" id="a3score">—</div></div></div></section>
 <section class="panel"><h3>BIG और SMALL दोनों का मॉडल स्कोर</h3><div class="cards"><div class="metric"><span class="muted">⚡ BIG (5–9)</span><b id="bigScore">—</b><div class="small">उपलब्ध मॉडल स्कोर का औसत</div></div><div class="metric"><span class="muted">🔹 SMALL (0–4)</span><b id="smallScore">—</b><div class="small">उपलब्ध मॉडल स्कोर का औसत</div></div><div class="metric"><span class="muted">📊 तुलना</span><b id="scoreCompare">—</b><div class="small">यह संभावना की गारंटी नहीं है</div></div></div></section>
 <section class="panel"><h3>Historical validation (walk-forward)</h3><div class="cards"><div class="metric"><span class="muted">AI 1 accuracy</span><b id="v1">—</b></div><div class="metric"><span class="muted">AI 2 accuracy</span><b id="v2">—</b></div><div class="metric"><span class="muted">AI 3 accuracy</span><b id="v3">—</b></div></div><p class="small" id="validation">Validation information loading…</p><div class="small">Walk-forward means each historical prediction is tested only against results that came later; it is not a guarantee of future performance.</div></section>
@@ -16,9 +17,33 @@ const $=id=>document.getElementById(id);
 function pct(x){return Number.isFinite(Number(x))?(Number(x)*100).toFixed(1)+'%':'—'}
 function show(id,value){$(id).textContent=value??'—'}
 function scoreLine(scores){if(!scores||!Object.keys(scores).length)return 'Not enough training data';return Object.entries(scores).map(([k,v])=>k+': '+pct(v)).join(' · ')}
+const TRACK_KEY='wingo_1m_six_round_tracker_v1';
+function getTrack(){try{return JSON.parse(localStorage.getItem(TRACK_KEY))||{lastPeriod:null,pending:null,attempts:[],hits:0,done:false}}catch(_){return {lastPeriod:null,pending:null,attempts:[],hits:0,done:false}}}
+function saveTrack(t){try{localStorage.setItem(TRACK_KEY,JSON.stringify(t))}catch(_){}}
+function renderTrack(t){
+ show('cycleAttempts',Math.min(t.attempts.length,6)+' / 6');show('cycleHits',t.hits);
+ show('cycleStatus',t.done?'HIT मिल गया':t.attempts.length>=6?'6 प्रयास पूरे':t.pending?'अगले result का इंतज़ार':'संकेत उपलब्ध होने का इंतज़ार');
+ const lines=t.attempts.map((a,i)=>'#'+(i+1)+' '+a.pick+' → '+(a.hit?'✓ सही':'✕ गलत')+' ('+a.period+')');
+ if(t.pending)lines.push('अगला संकेत: '+t.pending.pick+' · target '+t.pending.target);
+ show('cycleLog',lines.length?lines.join(' | '):'अभी कोई eligible संकेत दर्ज नहीं हुआ। NO CLEAR SIGNAL पर कोई प्रयास नहीं गिना जाएगा।');
+}
+function updateTrack(latest,period,pick){
+ const t=getTrack();
+ if(t.pending && period!==t.pending.target && period!==t.pending.sourcePeriod){
+  const hit=t.pending.pick===latest;
+  t.attempts.push({pick:t.pending.pick,period,hit});if(hit){t.hits++;t.done=true;}t.pending=null;
+ }
+ if(t.attempts.length>=6)t.done=true;
+ if(!t.done && !t.pending && ['BIG','SMALL'].includes(pick)){
+  t.pending={pick,target:'अगला 1-minute round',sourcePeriod:period};
+ }
+ t.lastPeriod=period;saveTrack(t);renderTrack(t);
+}
+
 async function load(){show('status','Fetching live settled history…');try{const res=await fetch(API+'/api/analysis?interval=1m&_='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('API HTTP '+res.status);const d=await res.json(),m=d.models?.size||{},test=m.walk_forward||{};const p1=m.ai_1?.prediction||'—',p2=m.ai_2?.prediction||'INSUFFICIENT DATA',p3=m.ai_3?.prediction||'INSUFFICIENT DATA';show('a1',p1);show('a2',p2);show('a3',p3);show('a1score',scoreLine(m.ai_1?.scores));show('a2score',scoreLine(m.ai_2?.scores));show('a3score',scoreLine(m.ai_3?.scores));
 const scoreSets=[m.ai_1?.scores,m.ai_2?.scores,m.ai_3?.scores].filter(s=>s&&Number.isFinite(Number(s.Big))&&Number.isFinite(Number(s.Small)));let big=0,small=0;if(scoreSets.length){big=scoreSets.reduce((a,s)=>a+Number(s.Big),0)/scoreSets.length;small=scoreSets.reduce((a,s)=>a+Number(s.Small),0)/scoreSets.length;}show('bigScore',scoreSets.length?pct(big):'Not enough data');show('smallScore',scoreSets.length?pct(small):'Not enough data');show('scoreCompare',scoreSets.length?(big>small?'BIG higher':small>big?'SMALL higher':'Equal'):'—');
 const predictions=[p1,p2,p3],best=Math.max(Number(test.ai_1_accuracy)||0,Number(test.ai_2_accuracy)||0,Number(test.ai_3_accuracy)||0),baseline=Number(test.baseline)||0,ready=predictions.every(x=>x===p1)&&['Big','Small'].includes(p1)&&Number(test.tested)>=20&&best>baseline;
+updateTrack(d.latest_result?.size?.toUpperCase?.()||'',d.latest_period||'', (ready?p1:'NO CLEAR SIGNAL').toUpperCase());
 show('final',ready?p1.toUpperCase():'NO CLEAR SIGNAL');$('final').className='pick '+(ready?'good':'blocked');show('period','Latest settled period: '+(d.latest_period||'—')+' · target next round');show('reason',ready?'All three models agree and at least one cleared the historical baseline.':'Models disagree, training data is insufficient, or historical validation has not cleared the 50% Big/Small baseline.');
 show('v1',pct(test.ai_1_accuracy));show('v2',pct(test.ai_2_accuracy));show('v3',pct(test.ai_3_accuracy));show('validation',(test.tested||0)+' historical rounds tested · baseline '+pct(baseline)+' · best model '+pct(best)+' · records used '+(d.records_used||0));
 const rows=(d.history||[]).slice(0,30);show('count',(d.records_used||rows.length)+' records used · showing latest '+rows.length);$('history').innerHTML=rows.map(r=>'<tr><td>'+esc(r.period)+'</td><td>'+esc(r.number)+'</td><td>'+esc(r.size)+'</td></tr>').join('')||'<tr><td colspan="3">No history available</td></tr>';show('status','Updated '+new Date().toLocaleTimeString()+' · auto-refresh 60s');
