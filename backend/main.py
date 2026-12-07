@@ -1,7 +1,7 @@
 import asyncio
 import os
 from datetime import datetime, timezone
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 import httpx
 from backend.engine import analyze, classify
@@ -10,7 +10,7 @@ HISTORY_URL = os.getenv(
     "WINGO_HISTORY_URL",
     "https://draw.ar-lottery01.com/WinGo/WinGo_30S/GetHistoryIssuePage.json",
 )
-PAGE_SIZE = int(os.getenv("WINGO_HISTORY_PAGE_SIZE", "100"))
+HISTORY_URL_1M = os.getenv(\n    "WINGO_HISTORY_URL_1M",\n    "https://draw.ar-lottery01.com/WinGo/WinGo_1M/GetHistoryIssuePage.json",\n)\nPAGE_SIZE = int(os.getenv("WINGO_HISTORY_PAGE_SIZE", "100"))
 MAX_PAGES = int(os.getenv("WINGO_HISTORY_MAX_PAGES", "10"))
 
 app = FastAPI(title="Wingo Python Analysis API", version="1.1.0")
@@ -60,12 +60,12 @@ def normalize(items):
     return sorted(result, key=period_sort_key, reverse=True)
 
 
-async def fetch_history():
+async def fetch_history(interval="30s"):\n    history_url = HISTORY_URL_1M if interval == "1m" else HISTORY_URL
     timeout = httpx.Timeout(20.0, connect=10.0)
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
         async def fetch_page(page):
             response = await client.get(
-                HISTORY_URL,
+                history_url,
                 params={"pageNo": page, "pageSize": PAGE_SIZE},
                 headers={"User-Agent": "Mozilla/5.0 WingoResearchDashboard/1.1"},
             )
@@ -112,7 +112,7 @@ async def analysis():
         )
     result = analyze(rows)
     return {
-        "latest_period": rows[0]["period"],
+        "interval": interval,\n        "latest_period": rows[0]["period"],
         "latest_result": rows[0],
         "received_at": datetime.now(timezone.utc).isoformat(),
         "records_received_from_pages": raw_records,
