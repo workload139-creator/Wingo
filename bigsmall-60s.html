@@ -36,7 +36,7 @@ function pick(m){return m?.combined||'NO CLEAR SIGNAL'}
 function detail(m){const w=m?.walk_forward||{};return (w.tested??0)+' walk-forward tests · baseline '+(Number.isFinite(Number(w.baseline))?Math.round(Number(w.baseline)*100)+'%':'—')}
 function tick(){seconds=seconds<=1?60:seconds-1;$('timer').textContent=seconds}
 async function load(){ $('status').textContent='Fetching 60s history…';try{
- const r=await fetch(API+'/api/analysis?interval=60s&_='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error('API HTTP '+r.status);
+ const r=await fetch(API+'/api/analysis?interval=1m&_='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error('API HTTP '+r.status);
  const d=await r.json();if(!Array.isArray(d.history)||!d.history.length)throw Error('No 60-second settled history returned');
  const next=/^\\d+$/.test(String(d.latest_period))?(BigInt(d.latest_period)+1n).toString():'NEXT';
  $('period').textContent='TARGET PERIOD · '+next;
