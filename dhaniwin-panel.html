@@ -1,48 +1,109 @@
 <!doctype html>
-<html lang="hi"><head>
+<html lang="hi">
+<head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#090d18"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<title>Dhaniwin WinGo Companion Panel · Wingo Intelligence</title>
+<meta name="theme-color" content="#21143d"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>Dhani.win WinGo 1 Min · Wingo Intelligence</title>
 <style>
-:root{color-scheme:dark;--bg:#090d18;--panel:#111a2b;--line:#25344c;--muted:#92a3bc;--text:#eef4ff;--cyan:#39d7ef;--green:#35d39a;--red:#ff617d;--gold:#ffc66d}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -20%,#1b3151,transparent 42%),var(--bg);color:var(--text);font:15px system-ui,sans-serif}
-.wrap{max-width:1000px;margin:auto;padding:14px}.top,.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-.brand{font-size:22px;font-weight:900}.brand span{color:var(--cyan)}.muted,.small{color:var(--muted);font-size:12px;line-height:1.55}
-.card{margin-top:13px;padding:15px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,#131f33,#0e1625)}
-button,.btn{display:inline-block;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#087f98;color:white;text-decoration:none;font-weight:800}
-.btn.alt{background:#182840}.status{border:1px solid var(--line);border-radius:20px;padding:7px 10px;font-size:12px}
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
-.metric{background:#0b1422;border:1px solid var(--line);border-radius:12px;padding:13px;min-width:0}
-.metric b{display:block;font-size:23px;margin:6px 0;overflow-wrap:anywhere}.cyan{color:var(--cyan)}.green{color:var(--green)}.gold{color:var(--gold)}
-.target{font:900 clamp(20px,4vw,27px) ui-monospace,monospace;color:var(--cyan);overflow-wrap:anywhere;margin:8px 0}
-.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px;min-width:500px}td,th{text-align:left;padding:9px 7px;border-bottom:1px solid var(--line)}th{color:var(--muted)}
-.notice{border-left:3px solid var(--gold);padding:10px 12px;background:#2a2113;color:#ffdc9b;border-radius:0 10px 10px 0;font-size:12px;line-height:1.6}
-@media(max-width:650px){.grid{grid-template-columns:1fr}.wrap{padding:11px}.card{padding:12px}}
-</style></head><body><main class="wrap">
-<header class="top"><div><div class="brand">WINGO <span>GAME PANEL</span></div><div class="muted">Dhaniwin28 WinGo 30sec · Companion dashboard</div></div><span class="status" id="status">Connecting to history…</span></header>
-<section class="card"><div class="row"><div><h2 style="margin:0 0 5px">Dhaniwin28 · WinGo 30sec</h2><div class="small">Game aur research panel alag tabs mein kholen.</div></div><a class="btn" href="https://dhaniwin28.com/WinGo/" target="_blank" rel="noopener noreferrer">Open WinGo Game ↗</a></div><p class="small">Game login/password is panel mein enter na karein. Yeh companion panel game account ko access ya control nahi karta.</p></section>
-<section class="card"><div class="row"><div><h2 style="margin:0">Next-round research</h2><div class="small">Latest settled result ke baad agle period ka experimental analysis</div></div><button id="refresh">Refresh</button></div><div class="target" id="period">TARGET PERIOD —</div><div class="grid">
-<div class="metric"><span class="muted">Colour · AI research</span><b id="colour" class="cyan">Waiting…</b><span class="small" id="colourInfo">—</span></div>
-<div class="metric"><span class="muted">Number · AI research</span><b id="number" class="cyan">Waiting…</b><span class="small" id="numberInfo">—</span></div>
-<div class="metric"><span class="muted">Big / Small · AI research</span><b id="size" class="cyan">Waiting…</b><span class="small" id="sizeInfo">—</span></div>
-</div><p class="small" id="latest">Latest settled period: —</p></section>
-<section class="card"><div class="row"><h2 style="margin:0">Recent settled history</h2><span class="small" id="count">—</span></div><div class="scroll"><table><thead><tr><th>Period</th><th>Number</th><th>Colour</th><th>Big / Small</th></tr></thead><tbody id="history"><tr><td colspan="4">Loading…</td></tr></tbody></table></div></section>
-<section class="card"><div class="notice">Important: this panel does not read your live game screen, bets, deposits, withdrawals, or other players' money. The result feed is a third-party history source and is not verified as an official Dhaniwin feed. Match the latest period and result with the game before interpreting anything. WinGo outcomes may be random; AI estimates are not guaranteed. If historical evidence is weak, the panel shows NO CLEAR SIGNAL.</div><p class="small" style="margin-bottom:0"><a href="index.html">← Main Wingo Intelligence</a> · <a href="admin.html">Admin Panel</a> · <a href="python.html">Python AI Engine</a></p></section>
-</main><script>
+:root{color-scheme:dark;--bg:#160d2b;--panel:#291b49;--line:#493568;--text:#fff;--muted:#c2b4d8;--gold:#ffc94f;--green:#22c477;--red:#ff6475;--violet:#b45aff;--blue:#68a9ff}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(180deg,#251640,#130b25 70%);color:var(--text);font:15px system-ui,sans-serif}
+.wrap{max-width:760px;margin:auto;padding:14px}.top,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.brand{font-size:23px;font-weight:950}.brand span{color:var(--gold)}.muted,.small{color:var(--muted);font-size:12px;line-height:1.55}
+.card{margin-top:13px;padding:15px;border:1px solid var(--line);border-radius:17px;background:linear-gradient(145deg,#30204f,#211539);box-shadow:0 8px 24px #08041155}
+button,.btn{display:inline-block;border:0;border-radius:11px;padding:11px 15px;background:var(--gold);color:#291b37;text-decoration:none;font-weight:850;cursor:pointer}
+.btn.alt,button.alt{background:#493568;color:#fff}.status{border:1px solid var(--line);border-radius:20px;padding:7px 11px;font-size:12px}
+.timer{font:900 clamp(42px,12vw,66px) ui-monospace,monospace;text-align:center;color:var(--gold);margin:10px 0}
+.period{font:850 clamp(19px,5vw,27px) ui-monospace,monospace;overflow-wrap:anywhere;color:#fff;margin:10px 0}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:12px}
+.metric{background:#1b1130;border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+.metric b{display:block;font-size:21px;margin:7px 0;overflow-wrap:anywhere}
+.pred{font-size:clamp(24px,6vw,34px);font-weight:950;text-align:center;color:var(--gold);padding:10px}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px;min-width:440px}td,th{text-align:left;padding:9px 7px;border-bottom:1px solid var(--line)}th{color:var(--muted)}
+.notice{border-left:3px solid var(--gold);padding:10px 12px;background:#392b19;color:#ffe2a5;border-radius:0 10px 10px 0;font-size:12px;line-height:1.6}
+.red{color:#ff6475}.green{color:#22c477}.violet{color:#c58aff}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.wrap{padding:10px}.card{padding:12px}}
+</style>
+</head>
+<body><main class="wrap">
+<header class="top">
+ <div><div class="brand">WINGO <span>1 MIN COMPANION</span></div><div class="muted">Dhani.win · WinGo 1 Min · live history analysis</div></div>
+ <span class="status" id="status">Connecting…</span>
+</header>
+<section class="card">
+ <div class="row"><div><h2 style="margin:0 0 5px">Dhani.win WinGo 1 Min</h2><div class="small">Game alag tab mein khulega; analysis panel yahin chalta rahega.</div></div>
+ <a class="btn" href="https://dhaniwin.org/main" target="_blank" rel="noopener noreferrer">Open Dhani.win ↗</a></div>
+ <p class="small">Game mein WinGo 1 Min select karein. Yeh page aapka login, wallet, deposit, withdrawal ya bets access nahi karta.</p>
+</section>
+<section class="card">
+ <div class="row"><div><h2 style="margin:0">Live round tracker</h2><div class="small">60-second countdown is an estimate based on the received 1-minute draw timestamps.</div></div><button id="refresh">Refresh</button></div>
+ <div class="timer" id="timer">--:--</div>
+ <div class="small" style="text-align:center">Estimated time to next draw</div>
+ <div class="period" id="latestPeriod">Latest settled period: —</div>
+ <div class="period" id="targetPeriod">Target period: waiting for history…</div>
+ <div class="small" id="updated">Last data received: —</div>
+</section>
+<section class="card">
+ <h2 style="margin:0">Next-round experimental analysis</h2>
+ <div class="grid">
+  <div class="metric"><span class="muted">🎨 Colour</span><b id="colour">Waiting…</b><span class="small" id="colourInfo">—</span></div>
+  <div class="metric"><span class="muted">🔢 Number</span><b id="number">Waiting…</b><span class="small" id="numberInfo">—</span></div>
+  <div class="metric"><span class="muted">⚡ Big / Small</span><b id="size">Waiting…</b><span class="small" id="sizeInfo">—</span></div>
+ </div>
+ <p class="small" id="signalNote">Predictions will appear only after settled 1-minute history is received.</p>
+</section>
+<section class="card">
+ <div class="row"><h2 style="margin:0">Recent 1-minute results</h2><span class="small" id="count">—</span></div>
+ <div class="scroll"><table><thead><tr><th>Period</th><th>Number</th><th>Colour</th><th>Big / Small</th></tr></thead><tbody id="history"><tr><td colspan="4">Loading history…</td></tr></tbody></table></div>
+</section>
+<section class="card">
+ <div class="notice">Important: this is a companion research page, not an official Dhani.win integration. The history API used by the Wingo backend has not been verified as Dhani.win's official result feed. Compare the period and settled result with the game before relying on the display. WinGo results may be random or platform-controlled; no prediction or accuracy is guaranteed. If the models disagree or validation is weak, the panel displays NO CLEAR SIGNAL.</div>
+ <p class="small" style="margin-bottom:0"><a href="index.html">← Main Wingo Intelligence</a> · <a href="bigsmall-1m.html">1-minute Big/Small detail</a> · <a href="admin.html">Admin panel</a></p>
+</section>
+</main>
+<script>
 const API='https://wingo-python-api.onrender.com', $=id=>document.getElementById(id);
+let nextDrawAt=null, refreshBusy=false;
 function esc(v){return String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function pct(v){return Number.isFinite(Number(v))?(Number(v)*100).toFixed(1)+'%':'—'}
+function colourClass(v){return v==='Red'?'red':v==='Green'?'green':v==='Violet'?'violet':''}
+function nextPeriod(p){return /^\d+$/.test(String(p))?(BigInt(String(p))+1n).toString():'NEXT ROUND'}
+function getTimestamp(v){if(v===null||v===undefined||v==='')return null;let n=Number(v);if(Number.isFinite(n)&&String(v).length>=10){if(String(v).length===10)n*=1000;return n}const d=new Date(v);return Number.isNaN(d.getTime())?null:d.getTime()}
+function estimateNext(rows){
+ const times=rows.map(r=>getTimestamp(r.draw_time)).filter(Number.isFinite);
+ let interval=60000;
+ if(times.length>1){const ds=[];for(let i=0;i<Math.min(8,times.length-1);i++){const d=Math.abs(times[i]-times[i+1]);if(d>=45000&&d<=75000)ds.push(d)}if(ds.length){ds.sort((a,b)=>a-b);interval=ds[Math.floor(ds.length/2)]}}
+ const latest=times.length?Math.max(...times):Date.now();
+ return latest+interval;
+}
+function tick(){if(!nextDrawAt)return;const left=Math.max(0,Math.ceil((nextDrawAt-Date.now())/1000));$('timer').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0')}
 function pick(m){return m?.combined||'NO CLEAR SIGNAL'}
-function detail(m){const w=m?.walk_forward||{};return (w.tested??0)+' walk-forward tests · baseline '+(Number.isFinite(Number(w.baseline))?Math.round(Number(w.baseline)*100)+'%':'—')}
-async function load(){ $('status').textContent='Fetching latest history…';try{
- const r=await fetch(API+'/api/analysis?interval=30s&_='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error('API HTTP '+r.status);
- const d=await r.json();if(!Array.isArray(d.history)||!d.history.length)throw Error('No settled history returned');
- const next=/^\d+$/.test(String(d.latest_period))?(BigInt(d.latest_period)+1n).toString():'NEXT';
- $('period').textContent='TARGET PERIOD · '+next;
- const models=d.models||{};for(const [k,id] of [['color','colour'],['number','number'],['size','size']]){$(id).textContent=pick(models[k]);$(id+'Info').textContent=detail(models[k]);}
- $('latest').textContent='Latest settled period: '+d.latest_period+' · API received: '+new Date(d.received_at).toLocaleTimeString();
- const rows=d.history.slice(0,30);$('count').textContent=(d.records_used||rows.length)+' records used · latest 30 shown';
- $('history').innerHTML=rows.map(x=>'<tr><td>'+esc(x.period)+'</td><td>'+esc(x.number)+'</td><td>'+esc(x.color)+'</td><td>'+esc(x.size)+'</td></tr>').join('');
- $('status').textContent='History connected · updated '+new Date().toLocaleTimeString();
- }catch(e){$('status').textContent='History unavailable';$('period').textContent='NO VERIFIED CURRENT PERIOD';for(const id of ['colour','number','size'])$(id).textContent='DATA UNAVAILABLE';$('history').innerHTML='<tr><td colspan="4">'+esc(e.message)+'</td></tr>';}}
-$('refresh').onclick=load;load();setInterval(load,30000);
+function detail(m){const w=m?.walk_forward||{};return (w.tested??0)+' back-tests · baseline '+pct(w.baseline)}
+async function load(){
+ if(refreshBusy)return;refreshBusy=true;$('status').textContent='Loading 1-minute history…';
+ try{
+  const response=await fetch(API+'/api/analysis?interval=1m&_='+Date.now(),{cache:'no-store'});
+  if(!response.ok)throw Error('Python API HTTP '+response.status);
+  const d=await response.json();if(!Array.isArray(d.history)||!d.history.length)throw Error('No settled 1-minute results returned');
+  const latest=d.history[0],models=d.models||{};
+  $('latestPeriod').textContent='Latest settled period: '+latest.period;
+  $('targetPeriod').textContent='TARGET PERIOD · '+nextPeriod(latest.period);
+  nextDrawAt=estimateNext(d.history);tick();
+  $('updated').textContent='Received at '+new Date(d.received_at).toLocaleTimeString()+' · '+d.records_used+' records used';
+  for(const [key,id] of [['color','colour'],['number','number'],['size','size']]){
+   const m=models[key]||{};$(id).textContent=pick(m);$(id).className=colourClass(m.ai_1?.prediction)||'';
+   $(id+'Info').textContent=detail(m);
+  }
+  const sm=models.size||{},wf=sm.walk_forward||{};
+  $('signalNote').textContent='Big/Small validation: '+(wf.tested||0)+' tested · best historical accuracy '+pct(Math.max(wf.ai_1_accuracy||0,wf.ai_2_accuracy||0,wf.ai_3_accuracy||0))+' · no future guarantee.';
+  $('count').textContent=(d.records_used||d.history.length)+' records used · latest 30 shown';
+  $('history').innerHTML=d.history.slice(0,30).map(r=>'<tr><td>'+esc(r.period)+'</td><td>'+esc(r.number)+'</td><td class="'+colourClass(r.color)+'">'+esc(r.color)+'</td><td>'+esc(r.size)+'</td></tr>').join('');
+  $('status').textContent='1-minute history received · '+new Date().toLocaleTimeString();
+ }catch(e){
+  $('status').textContent='History unavailable';$('timer').textContent='--:--';$('latestPeriod').textContent='Latest settled period: not verified';$('targetPeriod').textContent='No verified target period';
+  $('signalNote').textContent=e.message+' · No sample result or made-up prediction is shown.';
+  for(const id of ['colour','number','size'])$(id).textContent='DATA UNAVAILABLE';
+  $('history').innerHTML='<tr><td colspan="4">'+esc(e.message)+'</td></tr>';
+ }finally{refreshBusy=false}
+}
+$('refresh').onclick=load;load();setInterval(load,15000);setInterval(tick,250);
 </script></body></html>
